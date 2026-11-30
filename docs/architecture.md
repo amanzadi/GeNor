@@ -11,14 +11,15 @@ src/genor/
   jobs.py           detached subprocess jobs: submit / status / result / logs / cancel
   errors.py         GenorError (code + hint), NeedsUserDecision (exit 3), structured warnings
   guards.py         summary-statistics-only refusal, build/ancestry checks
+  bundles.py        components offered by genor setup
   config.py         platform data/config/state dirs (GENOR_HOME overrides)
   skills.py         locate, serve (get_guidance) and install skills
   sumstats/         columns.py, load.py, qc.py, harmonise.py, liftover.py, sources.toml
   refdata/          registry.toml + checksum-pinned lazy downloads
   backends/         registry.toml + resolver/installer for external tools
-  methods/          meta, ldsc (+ vendored _ldsc), clump, mr, pleio, coloc (ABF), magma
+  methods/          meta, ldsc (+ vendored _ldsc), clump, mr, pleio, coloc (ABF), magma, genes
   lookup/           http.py (rate limits, retries, test transport), services.py
-  report/           plots.py, strobe_mr.py, builder.py (Markdown + HTML)
+  report/           plots.py, strobe_mr.py, builder.py (Markdown), html.py + template.html (HTML)
   data/             build_markers.tsv.gz, example/ (simulated GWAS pair)
 skills/             SKILL.md trees (Claude Code plugin reads them here; copied into the wheel)
 .claude-plugin/     plugin.json + marketplace.json

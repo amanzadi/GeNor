@@ -115,16 +115,18 @@ genor report build runs/bmi runs/mdd runs/rg runs/mr --out report.md
 
 | Area | Methods |
 |---|---|
-| Summary statistics | load common formats (GWAS-VCF, PLINK 2, REGENIE, SAIGE, METAL, FinnGen), QC, build inference, liftover, Manhattan/QQ |
+| Summary statistics | load common formats (GWAS-VCF, PLINK 2, REGENIE, SAIGE, METAL, FinnGen), QC with large-loss safeguards, build inference, liftover, Manhattan/QQ |
 | Meta-analysis | fixed-effect IVW, DerSimonian-Laird random effects, Q, I², sample-size weighted Z |
-| Heritability, rg | LDSC h2 (observed and liability scale) and genetic correlation |
-| Loci | LD clumping against 1000 Genomes with PLINK 2 |
+| Heritability, rg | LDSC h2 (observed and liability scale) and genetic correlation; EUR and EAS |
+| Loci | LD clumping against 1000 Genomes with PLINK 2; EUR, EAS, AFR, AMR, SAS |
 | Mendelian randomisation | IVW, MR-Egger, weighted median, weighted/simple mode, Steiger, leave-one-out, STROBE-MR checklist |
 | Pleiotropy | condFDR / conjFDR through the pleioFDR Python port |
 | Fine-mapping, colocalisation | Wakefield ABF credible sets, coloc ABF (H0–H4) |
 | Gene analysis | MAGMA gene, gene-set, gene-property (user-installed MAGMA) |
+| Genes, networks, pathways, tissues | nearest protein-coding gene per locus, STRING, g:Profiler, GTEx v8 tissue and Human Protein Atlas cell-type expression (`genor genes run`) |
 | Lookups | Open Targets Platform, Ensembl VEP, STRING, g:Profiler |
-| Reports | Markdown + HTML combining runs, warnings, decisions and references |
+| Reports | Markdown + one self-contained HTML file (tabs, sortable tables, interactive network) with warnings, decisions and references |
+| Setup | `genor setup` shows licences and sizes, and installs what you choose |
 
 Defaults and the reasoning behind them are on the [methods page](methods.md); what is not in
 GeNor yet is on the [roadmap](roadmap.md).

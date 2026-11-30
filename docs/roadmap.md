@@ -5,6 +5,10 @@ agent surfaces (skills, MCP server, Claude Code plugin) and parts of the locus a
 milestones (ABF fine-mapping, coloc ABF, MAGMA driver, Open Targets / Ensembl / STRING /
 g:Profiler lookups).
 
+Release 0.1.1 added `genor setup`, `genor genes run`, the new HTML report, AFR/AMR/SAS clumping,
+EAS LDSC and input safeguards. See the
+[changelog](https://github.com/amanzadi/GeNor/blob/main/CHANGELOG.md).
+
 ## Next
 
 - **Locus level**: native SuSiE-RSS with LD from the 1000G panel (golden test vs susieR);
@@ -12,7 +16,7 @@ g:Profiler lookups).
   eQTL Catalogue / GTEx v10 lookups over tabix (their REST APIs are retired).
 - **Biology**: FUMA-style SNP2GENE (positional + eQTL + L2G) in one command; MAGMA auxiliary
   files via refdata; gene-property (tissue / cell type) inputs.
-- **LDSC**: partitioned h2 (baselineLD v2.2) and LDSC-SEG; non-EUR LD scores.
+- **LDSC**: partitioned h2 (baselineLD v2.2) and LDSC-SEG; LD scores for AFR, AMR and SAS.
 - **Opt-in R backends** (`Rscript` subprocess): susieR cross-check, MR-PRESSO, MVMR, CAUSE, LAVA.
 - **MiXeR** through Apptainer/Docker on x86-64 Linux.
 - **PRS weights** (PRS-CS, vendored MIT) and PGS Catalog lookup; no genotype scoring.

@@ -9,6 +9,9 @@ The skills in `skills/` explain interpretation and the decisions left to the use
 single-trait GWAS-VCF. Columns are detected from ~150 aliases (`src/genor/sumstats/columns.py`),
 including PLINK 2 `.glm` (A1 is the effect allele), REGENIE, SAIGE (Allele2 is the effect allele),
 BOLT-LMM, METAL, FinnGen and GWAS Catalog harmonised files. `--col canonical=FILECOLUMN` overrides.
+Names with a build suffix (`Position_hg19`, `BP_GRCh37`) are recognised and the build is taken from
+them (`build_from_header`). A missing chromosome or position column is flagged
+(`position_column_missing`).
 
 - Odds ratios become log-odds; a `beta` column that looks like odds ratios stops with a question.
 - Z from beta/SE; SE from beta and P when SE is missing; P from Z when P is missing.
@@ -18,6 +21,10 @@ BOLT-LMM, METAL, FinnGen and GWAS Catalog harmonised files. `--col canonical=FIL
 QC defaults: MAF ≥ 0.01 (LD panels of ~500 people do not tag rarer variants), INFO ≥ 0.8,
 valid P/SE/beta/alleles, duplicates resolved by smallest P. Palindromic SNPs and the MHC are
 flagged, not removed. Reports λGC, λ1000, mean χ², genome-wide significant count.
+
+Variant loss: over 30% and up to half removed is a serious warning (`qc_removed_many`); more than half is a
+serious warning with a question for the user (`qc_large_loss`); 90% or more stops the run
+(`qc_most_variants_lost`, override with `--allow-large-loss`).
 
 **Liftover**: native UCSC chain-file liftover for SNP positions (no external tool). Variants
 mapping to the reverse strand or another chromosome are dropped and counted.
@@ -40,7 +47,9 @@ Regression code vendored unmodified from [CBIIT/ldsc](https://github.com/CBIIT/l
 port of bulik/ldsc, GPL-3). Data handling reproduces `munge_sumstats.py` (SNVs only, no strand-
 ambiguous SNPs, INFO > 0.9, MAF > 0.01, N ≥ N90/1.5) and `ldsc.py` (200 blocks; two-step
 estimator at χ² 30 for h2; reference-panel SNP order). Reference: 1000G Phase 3 EUR HapMap3 LD
-scores and weights from Zenodo 10515792 (CC BY 4.0).
+scores and weights from Zenodo 10515792 (CC BY 4.0). EAS traits use the matching EAS scores and
+weights (`baseL2` column of the baseline v1.2 archive). Other ancestries have no LD scores in GeNor
+and are refused (`no_ldscores_for_ancestry`).
 
 Liability-scale h2 uses the sample prevalence from case/control counts and the user's
 population prevalence. Warnings: mean χ² < 1.02, h2 z < 4, intercept > 1.1 or < 0.95,
@@ -51,7 +60,9 @@ relative) on the same munged input (`tests/test_ldsc_golden.py`, marked slow: do
 
 ## Clumping (`genor clump run`)
 
-PLINK 2 `--clump` per chromosome against 1000G Phase 3 EUR or EAS. Presets: `loci` (p 5e-8,
+PLINK 2 `--clump` per chromosome against the 1000G Phase 3 panel for the trait's recorded ancestry:
+EUR or EAS (Zenodo 10515792), or AFR, AMR or SAS (MRC IEU reference `g1000-ieu`; autosomes, SNPs
+with MAF > 0.01). Nothing falls back to EUR (`no_ld_panel_for_ancestry`). Presets: `loci` (p 5e-8,
 r² 0.1, 250 kb), `mr` (p 5e-8, r² 0.001, 10 Mb). `--mode distance` keeps the strongest variant
 per window without LD, always with a `distance_clumping` warning.
 
@@ -94,6 +105,15 @@ PP.H4.
 
 Validation: identical to `coloc::coloc.abf` and `coloc::finemap.abf` (coloc 5.2.3) to 1e-6,
 both with supplied and estimated sdY.
+
+## Genes, networks, pathways, tissues (`genor genes run`)
+
+Positional mapping only: the nearest protein-coding gene (Ensembl) within 500 kb of each index
+variant, for at most 50 loci by smallest p. Then the STRING network (score ≥ 700), g:Profiler
+enrichment, and GTEx v8 median TPM and Human Protein Atlas v25 single-cell-type expression where
+those tables are installed. GeNor computes no tissue or cell-type enrichment statistic. The nearest
+gene is often not the causal one. If STRING or g:Profiler is down, the run finishes with a serious
+warning.
 
 ## Gene-level and lookups
 
