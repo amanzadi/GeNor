@@ -1,0 +1,330 @@
+% GeNor software note -- DRAFT for the author to edit. Not submitted anywhere.
+% Suggested arXiv category: q-bio.GN (primary); cross-list cs.SE or cs.AI. The author decides.
+% Build: latexmk -pdf genor.tex   (or pdflatex, bibtex, pdflatex, pdflatex)
+\documentclass[10pt,a4paper,twocolumn]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm,columnsep=0.6cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+% Visible placeholder for anything the author must decide or supply.
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
+\newcommand{\cmd}[1]{\texttt{#1}}
+
+\title{GeNor: post-GWAS analysis from summary statistics, built for AI agents}
+\author{Amir H. Amanzadi\\
+  \small \todo{affiliation}\\
+  \small \todo{email} \quad ORCID: \todo{ORCID}}
+\date{\todo{date of submission}}
+
+\begin{document}
+\twocolumn[\begin{@twocolumnfalse}
+\maketitle
+\begin{abstract}
+\noindent
+Interpreting a genome-wide association study (GWAS) after the scan is finished means running a
+chain of separate tools, each with its own input format, reference data and assumptions about
+genome build, ancestry, sample size and sample overlap. Many of these decisions fail silently
+when they are wrong, and the risk grows when an AI agent, rather than an analyst, drives the
+tools. GeNor is a post-GWAS analysis toolkit that works from GWAS summary statistics only and
+is designed to be operated by agents. It loads and quality-controls summary statistics in common
+formats and runs meta-analysis, LD score regression, LD clumping, two-sample Mendelian
+randomisation, condFDR/conjFDR, approximate Bayes factor fine-mapping and colocalisation, and
+gene-level follow-up. Every command returns one JSON object with structured warnings and the
+questions that only the human can answer, and writes a run directory whose manifest records
+input checksums, parameters, versions, reference data and citations. The same commands are
+exposed as a command-line interface, a Model Context Protocol server and a set of agent skills.
+Methods reimplemented in GeNor are tested against the reference implementations on fixed
+inputs. GeNor is alpha research software, released under GPL-3.0-or-later at
+\url{https://github.com/amanzadi/GeNor} for Linux and macOS.
+\end{abstract}
+\vspace{1.2em}
+\end{@twocolumnfalse}]
+
+\section{Introduction}
+
+A GWAS produces summary statistics: one effect estimate, standard error and $P$ value per
+variant. Most of the biological interpretation happens afterwards, in a sequence of analyses
+that are each implemented by a different tool: harmonisation and quality control, estimation of
+SNP heritability and genetic correlation with LD score regression
+\citep{bulik2015ldsc,bulik2015rg}, definition of independent loci by LD clumping
+\citep{chang2015plink2}, Mendelian randomisation \citep{hemani2018mrbase}, pleiotropy-informed
+discovery \citep{andreassen2013condfdr,smeland2020conjfdr}, fine-mapping and colocalisation
+\citep{wakefield2009abf,giambartolomei2014coloc}, and mapping of loci to genes, pathways and
+tissues \citep{deleeuw2015magma,watanabe2017fuma}. Each step expects particular column names,
+allele coding and genome build, and each depends on reference data that must match the ancestry
+of the GWAS sample.
+
+Many of the decisions in this chain fail without an error. A file in GRCh38 joined to an LD panel
+in GRCh37 still produces numbers; odds ratios read as log-odds still produce an MR estimate;
+liability-scale heritability computed with the sample prevalence instead of the population
+prevalence is a valid-looking number; unacknowledged sample overlap biases MR and the
+cross-trait LDSC intercept. These are decisions about the study, not about the software, and
+the analyst is expected to make them.
+
+AI agents that call command-line tools or Model Context Protocol (MCP) servers\footnote{\url{https://modelcontextprotocol.io}}
+can now run such chains on request. This raises the stakes: an agent is inclined to fill in a
+missing build, ancestry or prevalence with a plausible default and continue, and the person
+reading the final summary may not see that a guess was made. A tool meant to be driven by an
+agent therefore has to do more than compute correctly. It has to refuse inputs it cannot handle
+safely, report problems in a form a program can act on, stop and hand decisions that belong to
+the human back to the human, keep bulky results out of the agent's context, and leave a record
+from which a person can check what was done. GeNor is built around these requirements. This note
+describes its design, the methods it provides, how they are validated and what it does not yet
+do.
+
+\section{Design and implementation}
+
+\paragraph{Summary statistics only.}
+GeNor accepts GWAS summary statistics and refuses individual-level genotype data. Files with
+PLINK, BGEN or similar extensions and VCFs that carry sample genotypes are rejected with the
+error code \cmd{individual\_level\_refused}. GeNor also does not download GWAS or handle
+credentials: \cmd{genor sumstats sources} points users to public repositories, and the user
+supplies the files. The loader reads delimited text (optionally compressed), Parquet and
+single-trait GWAS-VCF, recognises the column conventions of common GWAS software (including
+PLINK~2, REGENIE, SAIGE, BOLT-LMM, METAL and FinnGen), converts odds ratios to log-odds, derives
+missing $Z$, standard errors or $P$ values, and standardises columns to the GWAS-SSF names
+\citep{hayhurst2022gwasssf}. The genome build is inferred from about 4,000 marker variants with
+known GRCh37 and GRCh38 positions, and a native liftover uses UCSC chain files
+\citep{hinrichs2006ucsc}. Default QC keeps variants with minor allele frequency $\geq 0.01$ and
+imputation INFO $\geq 0.8$; palindromic variants and the MHC are flagged rather than removed.
+
+\paragraph{One output contract.}
+Every command can print a single JSON object with the fields \cmd{status}, \cmd{summary},
+\cmd{warnings}, \cmd{ask\_user}, \cmd{files} and \cmd{next\_steps}; tables and figures are
+written to files. Warnings carry a stable \cmd{code} and a severity (\cmd{info},
+\cmd{warning} or \cmd{serious}), so an agent and its skills can map them to meanings and fixes.
+Exit codes distinguish success (0), an actionable error with a code and a hint (2), and a
+decision only the user can make (3); 1 signals an unexpected failure. Ancestry, genome build
+when it cannot be inferred, sample size and case/control counts, population prevalence, and
+sample overlap between GWAS are never guessed: GeNor stops and returns the question with its
+options and the reason it matters. Downloads above 100\,MB require explicit confirmation, so an
+agent has to ask before starting one.
+
+\paragraph{Run directories and manifests.}
+Each analysis writes a run directory containing \cmd{manifest.json} and the result files. The
+manifest records the GeNor version, the command and parameters, the platform, every input with
+its SHA-256 checksum, the reference datasets and external tools used, the warnings and
+questions raised, the outputs, and the citations for the methods and data involved. A loaded
+trait is itself a directory holding the standardised table and its metadata (build, ancestry,
+sample sizes, prevalences, column mapping, QC report), and analyses take trait directories
+rather than raw files, so build and ancestry travel with the data.
+
+\paragraph{Pinned reference data and tools.}
+Reference data (LD scores and regression weights, 1000 Genomes LD panels, chain files, the
+pleioFDR reference, GTEx and Human Protein Atlas expression tables) and redistributable
+binaries (PLINK~2, GCTA, SMR) are listed in registries with a SHA-256 checksum; a download that
+does not match is rejected. Nothing is downloaded without a command, and \cmd{genor setup}
+lists each component with its licence, download size and size on disk before installing it.
+Methods that need missing data stop with the command to install it. When the GWAS ancestry has
+no matching reference, GeNor refuses rather than falling back to the European panel.
+
+\paragraph{Three surfaces.}
+The command-line interface is the core; the other surfaces call the same command
+implementations (Figure~\ref{fig:arch}). An MCP server (\cmd{genor mcp}, 25 tools) serves
+clients without a shell; long analyses run as background jobs and the server returns either the
+result or a job identifier within about 50\,s. Twelve agent skills describe when to use each
+method, the defaults and their reasons, failure signatures, and the points at which the agent
+must stop and ask. A Claude Code plugin bundles the skills, the MCP server and slash commands,
+and \cmd{genor skills install} copies the skills for other agents.
+
+\paragraph{Native, vendored and external code.}
+Meta-analysis, Mendelian randomisation, ABF fine-mapping, colocalisation, liftover and the
+summary-statistics pipeline are implemented natively in Python. The LD score regression code is
+vendored unmodified from the Python~3 port of LDSC, with the data handling of
+\cmd{munge\_sumstats.py} and \cmd{ldsc.py} reproduced around it. PLINK~2 is downloaded as a
+pinned binary for clumping. The pleioFDR Python port is an optional dependency pinned to a git
+commit and needs Python $\geq 3.13$. MAGMA cannot be redistributed, so GeNor drives a copy the
+user installs. Lookups use the public Open Targets Platform, Ensembl, STRING and g:Profiler
+APIs, without keys.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=1.0cm, text width=2.6cm, fill=white},
+  surf/.style={draw, rounded corners=2pt, align=center, minimum height=0.7cm, text width=3.4cm, fill=gray!12},
+  arr/.style={-{Stealth[length=2mm]}, thick},
+  node distance=0.45cm and 0.7cm]
+\node[box] (in) {GWAS summary statistics\\(user-supplied)};
+\node[box, right=of in] (load) {Load, standardise,\\QC, build check,\\liftover};
+\node[box, right=of load, text width=3.6cm] (an) {Analyses: meta, LDSC,\\clumping, MR, condFDR,\\ABF fine-mapping, coloc,\\genes, lookups};
+\node[box, right=of an] (run) {Run directories:\\results, warnings,\\\cmd{manifest.json}};
+\node[box, right=of run, text width=2.0cm] (rep) {Report\\(Markdown,\\HTML)};
+\draw[arr] (in) -- (load);
+\draw[arr] (load) -- (an);
+\draw[arr] (an) -- (run);
+\draw[arr] (run) -- (rep);
+\node[box, below=0.55cm of an, text width=6.0cm, minimum height=0.8cm, fill=gray!5] (ref)
+  {Pinned reference data and tools (SHA-256):\\LD scores, 1000G panels, PLINK~2, \dots};
+\draw[arr, dashed] (ref) -- (an);
+\node[box, below=0.55cm of in, text width=2.35cm, minimum height=0.8cm, fill=red!6] (refuse)
+  {Individual-level\\genotypes: refused};
+\draw[arr, dashed] (refuse) -- (in);
+\node[surf, above=0.9cm of load] (cli) {CLI \cmd{genor \dots{} -{}-json}\\exit 0 / 2 / 3};
+\node[surf, above=0.9cm of an] (mcp) {MCP server\\(background jobs)};
+\node[surf, above=0.9cm of run] (sk) {Agent skills\\(defaults, stop-and-ask)};
+\node[draw, dashed, rounded corners, fit=(cli)(mcp)(sk), inner sep=4pt, label={[font=\footnotesize]above:AI agent or analyst; \texttt{ask\_user} questions go to the human}] (agent) {};
+\draw[arr, <->] (mcp.south) -- (an.north);
+\draw[arr, <->] (cli.south) -- (load.north);
+\draw[arr, <->] (sk.south) -- (run.north);
+\end{tikzpicture}
+\caption{Architecture of GeNor. Summary statistics are loaded once into a trait directory that
+carries build, ancestry and sample information; analyses read trait directories and write run
+directories with a manifest; reports are built from run directories. The CLI, the MCP server
+and the agent skills sit on the same command implementations.}
+\label{fig:arch}
+\end{figure*}
+
+\section{Methods available}
+
+Table~\ref{tab:methods} lists the analyses in GeNor~0.1.0 with their implementation and how each
+is checked. Mendelian randomisation includes instrument selection, harmonisation following
+TwoSampleMR, inverse-variance weighted estimation \citep{burgess2013ivw}, MR-Egger
+\citep{bowden2015egger}, weighted median \citep{bowden2016median}, weighted and simple mode
+\citep{hartwig2017mode}, Wald ratios, leave-one-out analysis, Cochran's $Q$, Steiger
+directionality \citep{hemani2017steiger}, $F$ statistics and a STROBE-MR checklist
+\citep{skrivankova2021strobemr} in which each of the 20 items is marked as filled from the run,
+partly filled, or left to the authors. Meta-analysis follows METAL's inverse-variance and
+sample-size schemes \citep{willer2010metal} with DerSimonian--Laird random effects
+\citep{dersimonian1986} and $I^2$ \citep{higgins2002i2}. LDSC is available for European and
+East Asian GWAS with 1000 Genomes Phase~3 LD scores and weights from the S-LDSC reference files \citep{zenodo_ldsc_ref};
+clumping uses 1000 Genomes Phase~3 panels \citep{g1000_2015} for European and East Asian
+ancestry and the MRC IEU five-population panel \citep{elsworth2020opengwas} for African, admixed
+American and South Asian ancestry. \cmd{genor genes run} maps each locus to its nearest
+protein-coding gene with Ensembl \citep{dyer2025ensembl}, then builds a STRING network
+\citep{szklarczyk2023string}, runs g:Profiler enrichment \citep{kolberg2023gprofiler}, and, when
+the tables are installed, adds GTEx~v8 tissue expression \citep{gtex2020} and Human Protein
+Atlas single-cell-type expression \citep{karlsson2021hpa}.
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\caption{Analyses in GeNor 0.1.0. ``Native'': implemented in GeNor; tolerances are relative and
+are those asserted in the test suite or stated in \texttt{docs/validation.md}.}
+\label{tab:methods}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{4.1cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+Analysis & Implementation & Validated against \\
+\midrule
+Load, QC, build inference, liftover & Native & Unit tests per format, refusal path, build inference, QC counts, allele harmonisation \\
+Meta-analysis (IVW fixed/random, sample-size $Z$) & Native & R \texttt{meta} 9.0.0 \texttt{metagen} \citep{balduzzi2019meta}: $Q$, $I^2$, $\tau^2$, random effects to $10^{-8}$ \\
+LDSC $h^2$ and $r_g$ \citep{bulik2015ldsc,bulik2015rg} & Vendored LDSC regression code; native data handling & Original \texttt{ldsc.py} (CBIIT/ldsc, commit 128f996): $h^2$, $r_g$, SEs, intercepts to $10^{-6}$ (slow test) \\
+LD clumping & PLINK~2 \citep{chang2015plink2}, pinned binary & No golden test (output is PLINK's) \\
+Two-sample MR & Native & TwoSampleMR 0.7.14 \citep{hemani2018mrbase}: IVW, IVW-FE, Egger, Wald, leave-one-out to $10^{-8}$; median and mode points to $10^{-6}$; bootstrap SEs within 15--30\% \\
+condFDR / conjFDR \citep{andreassen2013condfdr,smeland2020conjfdr} & pleioFDR Python port (optional, pinned commit) & Round trip on the chr21 demo data: identical result tables (script, not in the test suite) \\
+ABF fine-mapping \citep{wakefield2009abf} & Native, one causal variant & coloc 5.2.3 \texttt{finemap.abf} to $10^{-6}$ \\
+Colocalisation (coloc ABF) \citep{giambartolomei2014coloc} & Native & coloc 5.2.3 \texttt{coloc.abf}, PP.H0--H4 to $10^{-6}$ \\
+MAGMA gene, gene-set, gene-property \citep{deleeuw2015magma} & User-installed MAGMA, driven by GeNor & No automated test \\
+Genes, network, enrichment, expression & Ensembl, STRING, g:Profiler APIs; GTEx and HPA tables & Recorded API responses offline; nightly live checks \\
+Lookups (Open Targets \citep{buniello2025opentargets}, VEP \citep{mclaren2016vep}, STRING, g:Profiler) & Public APIs, no keys & Recorded API responses offline; nightly live checks \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\section{Validation}
+
+Native reimplementations are the main correctness risk, so each is compared with the reference
+tool on fixed inputs whose reference outputs are stored in the repository
+(\texttt{tests/golden/}) together with the scripts that regenerate them. The MR estimators are
+compared with TwoSampleMR~0.7.14 on 141 harmonised instruments; IVW (random and fixed effects),
+MR-Egger slope, intercept, standard errors and heterogeneity, Wald ratios and leave-one-out
+estimates agree to a relative tolerance of $10^{-8}$, and the weighted median and mode point
+estimates to $10^{-6}$ (the mode uses a port of R's kernel density estimate). Their bootstrap
+standard errors agree within 15\% (median) and 30\% (mode), which reflects Monte Carlo error
+rather than a fixed tolerance. Colocalisation and ABF fine-mapping agree with coloc~5.2.3 to
+$10^{-6}$ on a 300-variant simulated region, with both supplied and estimated trait standard
+deviation. Meta-analysis agrees with R \texttt{meta}~9.0.0 on three studies of 60 variants to
+$10^{-8}$ for $Q$, $I^2$, $\tau^2$ and the random-effects estimate, and to $10^{-10}$ for the
+fixed-effect estimate and its standard error. LDSC heritability, genetic correlation, their
+standard errors and intercepts agree with the original \texttt{ldsc.py} on the same munged input
+to $10^{-6}$; this test is marked slow because it downloads 25\,MB of reference data and is not
+part of the fast suite. The condFDR integration is checked by a round trip on the pleioFDR chr21
+demonstration data, in which GeNor's allele alignment of re-encoded traits (half with swapped
+alleles) gives result tables identical to pleioFDR run on the original files.
+
+GeNor also ships a simulated GWAS pair generated from the 1000 Genomes HapMap3 LD-score
+structure with known parameters: a quantitative exposure (BMI\_sim, $N=300{,}000$) and a binary
+outcome (MDD\_sim, 60,000 cases and 140,000 controls) on 97,836 variants, with a planted causal
+effect of 0.15, a genetic correlation of 0.15, 40 planted instruments and 3 pleiotropic
+instruments. The repository documentation reports, on these data, an LDSC $r_g$ of 0.142
+(SE~0.032), an IVW MR estimate of 0.136 (SE~0.018), weighted median and weighted mode estimates
+of 0.147 and 0.152, and warnings for heterogeneity and the Egger intercept triggered by the
+planted pleiotropic instruments. The $r_g$ value is the LDSC golden reference stored in the
+repository; the MR values are taken from the documentation and were not rerun for this note
+\todo{rerun \texttt{genor mr run} on the example and confirm}. An end-to-end test, run with distance-based clumping
+so that it needs no downloads, checks that the IVW estimate stays within three standard errors of the planted effect. At the time of
+writing, the fast test suite (\texttt{uv run pytest}) ran 115 tests, all passing
+\todo{update the count at submission}; the slow LDSC golden test was not run for this note.
+
+What is not validated is stated in the documentation: the clumping step relies on PLINK's own
+output and is exercised only through the example run, MAGMA wrapping has no automated test, and
+the agent behaviour (whether Claude Code and Claude Desktop complete a standard request and stop
+at the right decision points) is a manual release checklist rather than a measured evaluation.
+
+\section{Reporting and reproducibility}
+
+\cmd{genor report build} combines run directories into a Markdown report and a self-contained
+HTML file with tabs for the overview, methods, results, genes, an interactive gene network,
+pathways, tissues, caveats, files and references. Each report lists the warnings raised by its
+runs and the citations recorded in their manifests, so that methods, reference data and
+external tools are credited. MR runs add scatter, forest, funnel and leave-one-out plots and the
+STROBE-MR checklist. Because each manifest records input checksums, parameters, reference data
+checksums, tool versions and platform, a reader can check whether a result was produced from the
+stated inputs and rerun the same command.
+
+\section{Limitations}
+
+GeNor is alpha software (version 0.1.0) and its interfaces may change. Several analyses that a
+complete post-GWAS workflow would include are not implemented: SuSiE-RSS fine-mapping, COJO and
+SMR/HEIDI (the binaries are pinned but there is no command yet), QTL lookups, MR-PRESSO,
+multivariable MR, partitioned LDSC, LAVA, MiXeR and polygenic score weights. Fine-mapping assumes
+a single causal variant per region, and gene mapping in \cmd{genor genes run} uses the nearest
+protein-coding gene, which is often not the causal gene. Reference data remain centred on
+European ancestry: LDSC is available for European and East Asian samples only, condFDR/conjFDR
+only for European samples, and all LD references are GRCh37. Lookups and the gene module depend
+on third-party web services whose availability and content change over time, so the same
+command can return different results at a later date. MAGMA must be installed by the user, and condFDR needs a separate
+Python~$\geq 3.13$ environment. Finally, GeNor's guard rails reduce but do not remove the risk of
+an agent misusing the tools, and there is no formal evaluation yet of how agents behave when
+driving GeNor.
+
+\section{Availability and licence}
+
+Source code and documentation are at \url{https://github.com/amanzadi/GeNor}
+(documentation also at \url{https://amanzadi.github.io/GeNor/}). GeNor~0.1.0 requires Python
+$\geq 3.11$ and runs on Linux and macOS (x86-64 and Apple silicon); on Windows it can be used
+through WSL. It installs with uv, as a Claude Code plugin, or as an MCP server for other
+clients. GeNor is released under GPL-3.0-or-later, because it vendors GPL-3 LDSC code; reference
+data and external tools keep their own licences, which \cmd{genor setup}, \cmd{genor refdata
+list} and \cmd{genor backend list} report. GeNor is research software for academic use. It is
+not a medical device and must not be used for clinical decisions, diagnosis or commercial
+services. \todo{archive the release (e.g.\ Zenodo DOI) and cite the version here}
+
+\section*{Acknowledgements}
+\todo{acknowledgements}
+
+\section*{Funding}
+\todo{funding statement}
+
+\section*{Competing interests}
+\todo{competing interests statement}
+
+\renewcommand{\bibfont}{\footnotesize}
+\setlength{\bibsep}{1pt}
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+\end{document}
