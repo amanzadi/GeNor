@@ -74,6 +74,7 @@ def status() -> list[dict[str, Any]]:
             "name": name,
             "installed": is_installed(name),
             "size": human_size(e["size"]),
+            "disk": human_size(e.get("disk", e["size"])),
             "build": e.get("build"),
             "ancestry": e.get("ancestry"),
             "pinned": bool(e.get("hash")),
@@ -96,7 +97,8 @@ def fetch(name: str, yes: bool = False, allow_unpinned: bool = False) -> dict[st
         return {"name": name, "path": str(target), "downloaded": False}
     if e["size"] > LARGE_BYTES and not yes:
         raise GenorError(
-            f"'{name}' is {human_size(e['size'])}. Large downloads need confirmation.",
+            f"'{name}' is a {human_size(e['size'])} download ({human_size(e.get('disk', e['size']))} on disk). "
+            "Large downloads need confirmation.",
             code="confirm_download",
             hint=f"Ask the user, then run: genor refdata fetch {name} --yes",
             size=human_size(e["size"]),
@@ -109,7 +111,8 @@ def fetch(name: str, yes: bool = False, allow_unpinned: bool = False) -> dict[st
             hint=f"If the user accepts an unverified download: genor refdata fetch {name} --allow-unpinned --yes",
         )
     target.mkdir(parents=True, exist_ok=True)
-    fname = e.get("filename") or f"{name}.{ {'tgz': 'tgz', 'zip': 'zip'}.get(e.get('unpack', ''), 'dat') }"
+    # an unpacked archive keeps its own name; `filename` then names the file looked up inside it
+    fname = (None if e.get("unpack") else e.get("filename")) or f"{name}.{ {'tgz': 'tgz', 'zip': 'zip'}.get(e.get('unpack', ''), 'dat') }"
     path = pooch.retrieve(
         url=e["url"],
         known_hash=known_hash,
@@ -185,9 +188,16 @@ def ldscore_prefix(name: str) -> str:
     return str(hits[0]).removesuffix("22.l2.ldscore.gz")
 
 
-def plink_prefix(name: str) -> str:
-    """Locate the per-chromosome PLINK prefix (``<prefix>{chr}.bed``)."""
+def plink_prefix(name: str, population: str | None = None) -> str:
+    """Locate the per-chromosome PLINK prefix (``<prefix>{chr}.bed``), or with ``population`` the
+    whole-genome fileset of that population in a multi-population dataset (``<prefix>.bed``)."""
     d = require(name)
+    if population:
+        hits = sorted(d.rglob(f"{population}.bed"))
+        if not hits:
+            raise GenorError(f"No {population} PLINK fileset in {d}", code="refdata_corrupt",
+                             hint=f"genor refdata remove {name} && genor refdata fetch {name} --yes")
+        return str(hits[0]).removesuffix(".bed")
     hits = sorted(d.rglob("*.22.bed"))
     if not hits:
         raise GenorError(f"No PLINK .bed files found in {d}", code="refdata_corrupt",

@@ -3,5 +3,5 @@ description: Check GeNor's setup (backends, reference data) and say what is bloc
 allowed-tools: Bash(genor *)
 ---
 Run `genor doctor --json` and summarise for the user in a few lines: platform, which analyses work
-now, and each missing backend or reference dataset with what it blocks and its size. Do not
-download or install anything; ask first.
+now, and what is blocked. For what can be installed, with licences, download and disk sizes, use
+`genor setup --json` (or `/genor:setup`). Do not download or install anything; ask first.

@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="GeNor __VERSION__">
+<title>__TITLE__</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a1020'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif' font-size='34' font-weight='800' letter-spacing='-1.5' fill='%23f8fafc'%3EG%3Ctspan fill='%235eead4'%3EN%3C/tspan%3E%3C/text%3E%3C/svg%3E">
+<script>/* theme before first paint: light unless the reader chose dark (or ?theme=dark) */
+try{var t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("genor-theme");if(t==="dark")document.documentElement.setAttribute("data-theme","dark");}catch(e){}</script>
+<style>
+/* VOICE work: a lab report read on screen and printed
+   IDEA the GeNor banner is the masthead; the report is the page beneath it
+   PICTURE the banner's Manhattan field, recoloured per theme, with the title set in its empty corner
+   COLOUR white or true black; navy ink; one teal accent; series palette only in charts
+   TYPE system sans throughout (the banner's)
+   LAYOUT masthead band, sticky tabs, one 1180px column; stacks under 720px */
+:root{color-scheme:light;--page:#fff;--surface:#fff;--ink:#1c2433;--ink2:#5d6677;--head:#0a1020;--grid:#e8ebf0;--axis:#c4cad4;
+--border:#e3e6ec;--brand:#0f766e;--wash:#f6f8fa;--tipbg:#0a1020;--tipink:#fff;
+--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17;--s7:#6a4ce2;--s8:#ec4647;
+--critical:#dc3c3d;--warning:#b7791f;--serious:#c2410c;
+--band:#fff;--bn-ge:#0a1020;--bn-nor:#0f766e;--bn-tag:#475569;--bn-d1:#0d9488;--bn-d2:#3567d6;--bn-amb:#d97706;--bn-base:#94a3b8;
+--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media screen{:root[data-theme=dark]{color-scheme:dark;--page:#000;--surface:#0e0e0e;--ink:#efefef;--ink2:#9c9c9c;--head:#fff;--grid:#303030;--axis:#474747;
+--border:#262626;--brand:#5eead4;--wash:#141414;--tipbg:#efefef;--tipink:#000;
+--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23;--s7:#9887ef;--s8:#eb6263;
+--critical:#eb6263;--warning:#d28e05;--serious:#e76624;
+--band:linear-gradient(120deg,#0a1020,#12203c);--bn-ge:#f8fafc;--bn-nor:#5eead4;--bn-tag:#cbd5e1;--bn-d1:#5eead4;--bn-d2:#7aa7ff;--bn-amb:#fbbf24;--bn-base:#94a3b8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--brand);text-underline-offset:2px}
+td a{color:inherit;text-decoration:underline;text-decoration-color:var(--axis)}
+.bar-label a{color:inherit;text-decoration:none}
+td a:hover,.bar-label a:hover{color:var(--brand);text-decoration:underline;text-decoration-color:currentColor}
+code{font:.86em var(--mono);background:var(--wash);padding:.1em .35em;border-radius:3px;overflow-wrap:anywhere}
+button,input{font-family:var(--sans)}
+/* masthead: the banner's ground is the band, so wordmark, dots and title share one field */
+header.brand{background:var(--band);border-bottom:1px solid var(--border)}
+.mast{max-width:1180px;margin:0 auto;padding:6px 28px 0;display:grid;grid-template-columns:minmax(0,600px) minmax(0,1fr);gap:0 40px}
+.banner{display:block;width:100%;height:auto;margin-left:-4.375%}  /* the wordmark, not the art box, aligns with the text column */
+.banner>g>rect:first-child{fill:none}
+.banner [fill="#f8fafc"]{fill:var(--bn-ge)}.banner tspan{fill:var(--bn-nor)}.banner text[fill="#cbd5e1"]{fill:var(--bn-tag)}
+.banner circle[fill="#5eead4"]{fill:var(--bn-d1)}.banner circle[fill="#7aa7ff"]{fill:var(--bn-d2)}
+.banner [fill="#fbbf24"]{fill:var(--bn-amb)}.banner [stroke="#fbbf24"]{stroke:var(--bn-amb)}.banner [stroke="#94a3b8"]{stroke:var(--bn-base)}
+.head-row{display:flex;flex-direction:column;justify-content:space-between;gap:14px;padding:18px 0 10px}
+.actions{display:flex;justify-content:flex-end;gap:8px}
+.brand h1{font-size:28px;line-height:1.15;letter-spacing:-.015em;margin:0;font-weight:700;color:var(--bn-ge);overflow-wrap:anywhere}
+.brand .meta{color:var(--bn-tag);font-size:13px;margin:6px 0 0}
+.brand button{background:transparent;color:var(--bn-ge);border:1px solid color-mix(in srgb,var(--bn-ge) 28%,transparent);border-radius:6px;padding:5px 12px;font:500 13px var(--sans);cursor:pointer;line-height:1.4}
+.brand button:hover{border-color:var(--bn-nor);color:var(--bn-nor)}
+.brand button.theme{width:32px;padding:5px 0;font-size:15px}
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--page);border-bottom:1px solid var(--border);overflow-x:auto;white-space:nowrap}
+nav.tabs div{max-width:1180px;margin:0 auto;padding:0 20px}
+nav.tabs button{background:none;border:0;border-bottom:2px solid transparent;color:var(--ink2);font:500 14px var(--sans);padding:13px 12px 11px;cursor:pointer}
+nav.tabs button:hover{color:var(--head)}
+nav.tabs button[aria-selected=true]{color:var(--head);border-bottom-color:var(--brand);font-weight:600}
+nav.tabs button:focus-visible,th:focus-visible,button:focus-visible,input:focus-visible,a:focus-visible,.node:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+main{max-width:1180px;margin:0 auto;padding:28px 28px 64px}
+.panel{scroll-margin-top:56px}.js .panel{display:none}.js .panel.on{display:block}
+.panel>h2{font-size:22px;line-height:1.25;letter-spacing:-.01em;font-weight:650;color:var(--head);margin:0 0 10px}
+.lead{color:var(--ink2);margin:0 0 18px;max-width:72ch}
+h3{font-size:16px;font-weight:650;color:var(--head);margin:30px 0 8px}
+h4{font-size:14px;font-weight:650;color:var(--head);margin:22px 0 6px}
+p,li{max-width:80ch}
+.card{border-top:1px solid var(--border);padding:16px 0 4px;margin:18px 0}
+.card>h3:first-child{margin-top:0}
+.notice{border-left:3px solid var(--critical);background:var(--wash);padding:9px 14px;border-radius:0 6px 6px 0;margin:0 0 16px;font-size:13px;color:var(--ink)}
+.sim{border-left-color:var(--warning);font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0;margin:14px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.tile{padding:14px 18px 14px 0}
+.tile .k{color:var(--ink2);font-size:13px;font-weight:500}
+.tile .v{font-size:26px;font-weight:600;line-height:1.25;margin:2px 0;color:var(--head);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.tile .s{color:var(--ink2);font-size:12.5px}
+table{border-collapse:collapse;font-size:13px;width:100%}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--grid);vertical-align:top;overflow-wrap:break-word}
+th{color:var(--ink2);font-weight:600;font-size:12px;white-space:nowrap;border-bottom:1px solid var(--axis)}
+.tbl th{cursor:pointer;user-select:none}.tbl th:hover{color:var(--head)}
+.tbl th[data-dir=asc]::after{content:" \25B2";font-size:9px}.tbl th[data-dir=desc]::after{content:" \25BC";font-size:9px}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow:auto;max-height:460px;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+.scroll th{position:sticky;top:0;background:var(--page)}
+.tools{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.tools input{font:13px var(--sans);padding:5px 10px;border:1px solid var(--axis);border-radius:6px;background:var(--page);color:var(--ink);min-width:200px}
+.btn{font:500 12.5px var(--sans);padding:5px 11px;border:1px solid var(--axis);border-radius:6px;background:var(--page);color:var(--head);cursor:pointer;text-decoration:none;display:inline-block}
+.btn:hover{border-color:var(--brand)}
+.btn[aria-pressed=true]{background:var(--wash);border-color:var(--brand);color:var(--head)}
+.note{color:var(--ink2);font-size:12.5px;margin:6px 0}
+.kv th{width:230px;white-space:normal;font-size:13px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px}
+/* matplotlib figures are drawn on white: they keep a white card in both themes */
+figure{margin:0;background:#fff;border:1px solid var(--border);border-radius:6px;padding:10px}
+figure.wide{grid-column:1/-1}
+figure img{max-width:100%;display:block;margin:0 auto}
+figcaption{color:#5d6677;font-size:12.5px;display:flex;justify-content:space-between;gap:8px;padding:6px 2px 0}
+figcaption a{color:#0f766e}
+.sev{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:0 9px;border:1px solid var(--axis);white-space:nowrap;line-height:1.6}
+.sev i{font-style:normal;margin-right:4px}
+.sev.serious i{color:var(--critical)}.sev.warning i{color:var(--serious)}.sev.info i{color:var(--ink2)}
+details{margin:8px 0}summary{cursor:pointer;font-weight:600;color:var(--head)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.chip{display:inline-flex;align-items:center;gap:6px;font:500 12.5px var(--sans);border:1px solid var(--axis);border-radius:999px;padding:2px 11px;background:var(--page);color:var(--ink);cursor:pointer}
+.chip[aria-pressed=false]{opacity:.45}
+.sw{width:9px;height:9px;border-radius:50%;display:inline-block}
+.bar-row{display:grid;grid-template-columns:minmax(180px,38%) 1fr 70px;gap:12px;align-items:center;padding:3px 0;font-size:13px}
+.bar-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar-label small{color:var(--ink2);margin-right:6px;font-size:11.5px}
+.bar-track{border-left:1px solid var(--axis);height:12px}
+.bar{display:block;height:12px;border-radius:0 3px 3px 0;min-width:2px}
+.bar-val{color:var(--ink2);font-variant-numeric:tabular-nums;font-size:12.5px;text-align:right}
+.viz{background:var(--surface);border:1px solid var(--border);border-radius:6px;overflow:auto}
+.viz svg{display:block;width:100%;height:auto}
+.viz svg.net{min-width:560px;touch-action:none}.viz svg.heat{max-width:none}
+.viz a{cursor:pointer}.viz a:hover text{text-decoration:underline}
+.node{cursor:grab}
+#tip{position:fixed;z-index:20;pointer-events:none;background:var(--tipbg);color:var(--tipink);font-size:12.5px;padding:5px 9px;border-radius:5px;max-width:320px;display:none}
+footer{max-width:1124px;width:calc(100% - 56px);margin:0 auto;padding:18px 0 40px;color:var(--ink2);font-size:12.5px;border-top:1px solid var(--border)}
+.brand button{white-space:nowrap}
+@media screen and (max-width:940px){.mast{grid-template-columns:minmax(0,1fr);padding-bottom:18px}.banner{max-width:620px}
+ .head-row{padding:0;flex-direction:row;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}.actions{order:2}}
+@media (max-width:720px){.mast{padding-left:16px;padding-right:16px}
+ main{padding:20px 16px 48px}footer{padding:16px 0;width:calc(100% - 32px)}.brand h1{font-size:22px}nav.tabs div{padding:0 8px}}
+@media print{
+ nav.tabs,.actions,.tools,.chips,.btn,#tip{display:none!important}
+ body{font-size:11.5px}
+ header.brand{border:0}.mast{padding:0 0 10px;max-width:none;grid-template-columns:380px minmax(0,1fr);gap:0 28px}.head-row{padding:0 0 7%;justify-content:flex-end}
+ .banner{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .js .panel{display:block!important;break-before:page}.js .panel:first-of-type{break-before:auto}
+ .scroll{max-height:none;overflow:visible;border:0}
+ .viz{overflow:visible}.viz svg.net{min-width:0}.viz svg.heat{width:min(100%,var(--w))!important}
+ .tbl.long tbody tr:nth-child(n+26){display:none}
+ figcaption a{display:none}
+ td a,.bar-label a{text-decoration:none}
+ .tbl.long::after{content:"Printed tables stop at 25 rows. The HTML report and the run directories have the full tables.";color:#666;font-size:10.5px}
+ .card,figure,.tile,tr,.bar-row{break-inside:avoid}
+ main{padding:10px 0;max-width:none}
+}
+</style>
+</head>
+<body>
+<header class="brand">
+ <div class="mast">
+  __BANNER__
+  <div class="head-row">
+   <div class="actions">
+    <button type="button" class="theme" id="theme" aria-pressed="false" aria-label="Dark theme" title="Switch to the dark theme">&#9680;</button>
+    <button type="button" onclick="window.print()">Save as PDF</button>
+   </div>
+   <div><h1>__TITLE__</h1><p class="meta">__META__</p></div>
+  </div>
+ </div>
+</header>
+<nav class="tabs" aria-label="Report sections"><div role="tablist">__NAV__</div></nav>
+<main>
+__PANELS__
+</main>
+<footer>Generated by GeNor __VERSION__ · <a href="https://github.com/amanzadi/GeNor">github.com/amanzadi/GeNor</a> · __NOTICE__<br>
+This file is self-contained: figures and tables are embedded, so it can be shared as is. "Save as PDF" prints every section, always in the light theme.</footer>
+<div id="tip" role="status"></div>
+<script type="application/json" id="genor-data">__DATA__</script>
+<script>
+(function(){
+"use strict";
+var root=document.documentElement;
+root.classList.add("js");
+var D=JSON.parse(document.getElementById("genor-data").textContent);
+var NS="http://www.w3.org/2000/svg",FONT="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif";
+/* literal colours (not CSS variables) so a downloaded SVG stands alone; one set per theme */
+var RAMP=["#eef4fb","#cce3fd","#b6d5f8","#9dc8f7","#84b9f3","#6aabf1","#519ced","#338ced","#257de0","#2370cd","#1b64be","#1757ac","#0f4a96","#0e3d7e"];
+var RAMP_D=["#121b26","#0e3d7e","#0f4a96","#1757ac","#1b64be","#2370cd","#257de0","#338ced","#519ced","#6aabf1","#84b9f3","#9dc8f7","#b6d5f8","#cce3fd"];
+var printing=false;
+function dark(){return !printing&&root.getAttribute("data-theme")==="dark";}
+function pal(){return dark()?{ink:"#efefef",ink2:"#9c9c9c",surf:"#0e0e0e",edge:"#8a8a8a",s1:"#338ced",ramp:RAMP_D}
+  :{ink:"#1c2433",ink2:"#5d6677",surf:"#ffffff",edge:"#9aa1ad",s1:"#257de0",ramp:RAMP};}
+function svg(tag,attrs,parent,text){var e=document.createElementNS(NS,tag);for(var k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;if(parent)parent.appendChild(e);return e;}
+function html(tag,attrs,parent,text){var e=document.createElement(tag);for(var k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;if(parent)parent.appendChild(e);return e;}
+function save(name,text,type){var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:type}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(a.href);},1000);}
+function saveSvg(el,name){var s=el.cloneNode(true);s.setAttribute("xmlns",NS);save(name,'<?xml version="1.0" encoding="UTF-8"?>\n'+s.outerHTML,"image/svg+xml");}
+function fmtP(p){return p===0?"< 1e-300":p<0.001?p.toExponential(1):p.toPrecision(2);}
+/* links arrive as https URLs built in html.py; they are only ever set as attributes */
+function link(parent,url,svgMode){if(!url)return parent;var a=svgMode?svg("a",{href:url,target:"_blank",rel:"noopener"},parent):html("a",{href:url,target:"_blank",rel:"noopener"},parent);return a;}
+var tip=document.getElementById("tip");
+function hover(el,text){el.addEventListener("pointermove",function(e){tip.textContent=typeof text==="function"?text():text;tip.style.display="block";
+  var x=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8),y=e.clientY+16;if(y+tip.offsetHeight>innerHeight)y=e.clientY-tip.offsetHeight-10;tip.style.left=x+"px";tip.style.top=y+"px";});
+  el.addEventListener("pointerleave",function(){tip.style.display="none";});}
+
+/* ---- tabs */
+var tabs=[].slice.call(document.querySelectorAll("nav.tabs button"));
+function show(id){tabs.forEach(function(b){b.setAttribute("aria-selected",b.dataset.tab===id);});
+  [].forEach.call(document.querySelectorAll(".panel"),function(p){p.classList.toggle("on",p.id===id);});
+  try{history.replaceState(null,"",location.pathname+location.search+"#tab-"+id);}catch(e){}}
+tabs.forEach(function(b){b.addEventListener("click",function(){show(b.dataset.tab);scrollTo(0,0);});});
+var want=location.hash.replace(/^#tab-/,"");  /* "#tab-x" matches no element id, so the browser does not scroll past the banner */
+show(tabs.some(function(b){return b.dataset.tab===want;})?want:tabs[0].dataset.tab);
+
+/* ---- tables: sort, filter, CSV (textContent, so links export as plain text) */
+[].forEach.call(document.querySelectorAll(".tbl"),function(box){
+  var table=box.querySelector("table"),body=table.tBodies[0],ths=[].slice.call(table.tHead.rows[0].cells);
+  ths.forEach(function(th,i){th.tabIndex=0;
+    function sort(){var dir=th.dataset.dir==="asc"?"desc":"asc";ths.forEach(function(t){delete t.dataset.dir;});th.dataset.dir=dir;
+      var rows=[].slice.call(body.rows);rows.sort(function(a,b){var x=a.cells[i].textContent.trim(),y=b.cells[i].textContent.trim(),nx=Number(x),ny=Number(y);
+        var c=(x!==""&&y!==""&&!isNaN(nx)&&!isNaN(ny))?nx-ny:x.localeCompare(y);return dir==="asc"?c:-c;});
+      rows.forEach(function(r){body.appendChild(r);});}
+    th.addEventListener("click",sort);th.addEventListener("keydown",function(e){if(e.key==="Enter")sort();});});
+  var q=box.querySelector("input");
+  if(q)q.addEventListener("input",function(){var s=q.value.toLowerCase();[].forEach.call(body.rows,function(r){r.hidden=r.textContent.toLowerCase().indexOf(s)<0;});});
+  var b=box.querySelector("button");
+  if(b)b.addEventListener("click",function(){var out=[ths.map(function(t){return t.textContent;})];
+    [].forEach.call(body.rows,function(r){if(!r.hidden)out.push([].map.call(r.cells,function(c){return c.textContent;}));});
+    save(box.dataset.name+".csv",out.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"';}).join(",");}).join("\n"),"text/csv");});
+});
+
+/* ---- enrichment bars: -log10 adjusted p, one fixed colour per source (CSS variables: HTML, not exported) */
+var SRC=["GO:BP","GO:MF","GO:CC","REAC","KEGG","HPA","WP","TF"];
+function srcColor(s){var i=SRC.indexOf(s);return i<0?"var(--axis)":"var(--s"+(i+1)+")";}
+function bars(box,terms){
+  if(!terms.length){html("p",{class:"note"},box,"No term passed the significance threshold.");return;}
+  var sources=[];terms.forEach(function(t){if(sources.indexOf(t.source)<0)sources.push(t.source);});
+  var off={},chips=html("div",{class:"chips"},box),list=html("div",{},box);
+  var max=Math.max.apply(null,terms.map(function(t){return -Math.log10(t.p_value||1e-300);}));
+  function draw(){list.textContent="";var shown=terms.filter(function(t){return !off[t.source];}).slice(0,25);
+    shown.forEach(function(t){var v=-Math.log10(t.p_value||1e-300),row=html("div",{class:"bar-row"},list);
+      var lab=html("span",{class:"bar-label"},row);html("small",{},lab,t.source);link(lab,t.url).appendChild(document.createTextNode(t.name));
+      var tr=html("span",{class:"bar-track"},row);html("span",{class:"bar",style:"width:"+(100*v/max).toFixed(1)+"%;background:"+srcColor(t.source)},tr);
+      html("span",{class:"bar-val"},row,fmtP(t.p_value));
+      hover(row,t.source+" · "+t.name+" ("+t.term_id+") — adjusted p "+fmtP(t.p_value)+"; "+t.intersection_size+" of your genes among "+t.term_size+" in the term");});
+    if(!shown.length)html("p",{class:"note"},list,"All sources are switched off.");}
+  if(sources.length>1)sources.forEach(function(s){var c=html("button",{class:"chip",type:"button","aria-pressed":"true"},chips);
+    html("span",{class:"sw",style:"background:"+srcColor(s)},c);c.appendChild(document.createTextNode(s));
+    c.addEventListener("click",function(){off[s]=!off[s];c.setAttribute("aria-pressed",String(!off[s]));draw();});});
+  draw();
+  html("p",{class:"note"},box,"Bar length: −log10 of the g:SCS-adjusted p-value. Up to 25 terms with the smallest p; the full list is in the table below. Term names open the source database.");
+}
+
+/* ---- gene network: fixed-iteration force layout, draggable nodes */
+function network(box,g){
+  var deg={},nb={};g.edges.forEach(function(e){[[e[0],e[1]],[e[1],e[0]]].forEach(function(p){deg[p[0]]=(deg[p[0]]||0)+1;(nb[p[0]]=nb[p[0]]||[]).push(p[1]);});});
+  var ids=Object.keys(deg),n=ids.length;if(!n)return;
+  var W=960,H=Math.max(420,Math.min(760,260+14*n)),M=46,links=g.links||{};
+  var N=box._pos;  /* a theme redraw keeps the reader's dragged layout */
+  if(!N){N=ids.map(function(id,i){var a=2*Math.PI*i/n;return {id:id,x:W/2+Math.cos(a)*H/3,y:H/2+Math.sin(a)*H/3,r:5+2*Math.sqrt(deg[id])};});
+  var ix0={};N.forEach(function(d,i){ix0[d.id]=i;});
+  var k=0.75*Math.sqrt((W-2*M)*(H-2*M)/n);
+  for(var it=0,temp=W/8;it<400;it++,temp*=0.985){
+    var dx=new Float64Array(n),dy=new Float64Array(n);
+    for(var i=0;i<n;i++)for(var j=i+1;j<n;j++){var x=N[i].x-N[j].x,y=N[i].y-N[j].y;if(!x&&!y){x=0.37*(j-i);y=0.61;}var d=Math.sqrt(x*x+y*y),f=k*k/d;
+      dx[i]+=x/d*f;dy[i]+=y/d*f;dx[j]-=x/d*f;dy[j]-=y/d*f;}
+    g.edges.forEach(function(e){var a=ix0[e[0]],b=ix0[e[1]],x=N[a].x-N[b].x,y=N[a].y-N[b].y,d=Math.sqrt(x*x+y*y)||0.01,f=d*d/k;
+      dx[a]-=x/d*f;dy[a]-=y/d*f;dx[b]+=x/d*f;dy[b]+=y/d*f;});
+    for(i=0;i<n;i++){var m=Math.sqrt(dx[i]*dx[i]+dy[i]*dy[i])||0.01,s0=Math.min(m,temp)/m;
+      N[i].x=Math.min(W-M-60,Math.max(M,N[i].x+dx[i]*s0+(W/2-N[i].x)*0.01));N[i].y=Math.min(H-M,Math.max(M,N[i].y+dy[i]*s0+(H/2-N[i].y)*0.01));}
+  }
+  var bx=[Infinity,-Infinity],by=[Infinity,-Infinity];  /* stretch the layout to fill the canvas */
+  N.forEach(function(d){bx=[Math.min(bx[0],d.x),Math.max(bx[1],d.x)];by=[Math.min(by[0],d.y),Math.max(by[1],d.y)];});
+  N.forEach(function(d){d.x=bx[1]>bx[0]?M+(d.x-bx[0])/(bx[1]-bx[0])*(W-2*M-90):W/2;d.y=by[1]>by[0]?M+(d.y-by[0])/(by[1]-by[0])*(H-2*M):H/2;});
+  box._pos=N;}
+  var ix={};N.forEach(function(d,i){ix[d.id]=i;});
+  var P=pal(),ink=P.ink,edge=P.edge,surf=P.surf,fill=P.s1;
+  var s=svg("svg",{class:"net",viewBox:"0 0 "+W+" "+H,role:"img","aria-label":"Protein interaction network of "+n+" genes"},box);
+  svg("rect",{width:W,height:H,fill:surf},s);
+  var L=g.edges.map(function(e){var w=1+2.5*Math.max(0,(e[2]-g.cut)/(1-g.cut||1));
+    return {a:ix[e[0]],b:ix[e[1]],el:svg("line",{stroke:edge,"stroke-width":w.toFixed(2),"stroke-opacity":.55,"stroke-linecap":"round"},s)};});
+  var G=N.map(function(d){var grp=svg("g",{class:"node",tabindex:0,role:"link","aria-label":d.id+(links[d.id]?", open gene page":"")},s);
+    svg("circle",{r:d.r+8,fill:"transparent"},grp);svg("circle",{r:d.r,fill:fill,stroke:surf,"stroke-width":2},grp);
+    svg("text",{x:d.r+4,y:4,"font-size":12,"font-family":FONT,fill:ink,stroke:surf,"stroke-width":3,"paint-order":"stroke"},grp,d.id);return grp;});
+  function place(){N.forEach(function(d,i){G[i].setAttribute("transform","translate("+d.x.toFixed(1)+","+d.y.toFixed(1)+")");});
+    L.forEach(function(l){l.el.setAttribute("x1",N[l.a].x);l.el.setAttribute("y1",N[l.a].y);l.el.setAttribute("x2",N[l.b].x);l.el.setAttribute("y2",N[l.b].y);});}
+  function focus(i){G.forEach(function(grp,j){grp.setAttribute("opacity",i<0||j===i||nb[N[i].id].indexOf(N[j].id)>=0?1:.18);});
+    L.forEach(function(l){l.el.setAttribute("stroke-opacity",i<0?.55:(l.a===i||l.b===i?.9:.08));});}
+  function open(d){if(links[d.id])window.open(links[d.id],"_blank","noopener");}
+  place();
+  G.forEach(function(grp,i){var d=N[i],drag=false;
+    hover(grp,function(){return d.id+" — "+deg[d.id]+" interaction"+(deg[d.id]>1?"s":"")+": "+nb[d.id].join(", ")+(links[d.id]?". Double-click for the gene page.":"");});
+    grp.addEventListener("pointerenter",function(){focus(i);});grp.addEventListener("pointerleave",function(){if(!drag)focus(-1);});
+    grp.addEventListener("focus",function(){focus(i);});grp.addEventListener("blur",function(){focus(-1);});
+    grp.addEventListener("pointerdown",function(e){drag=true;grp.setPointerCapture(e.pointerId);e.preventDefault();});
+    grp.addEventListener("pointermove",function(e){if(!drag)return;var p=new DOMPoint(e.clientX,e.clientY).matrixTransform(s.getScreenCTM().inverse());d.x=p.x;d.y=p.y;place();});
+    grp.addEventListener("pointerup",function(){drag=false;focus(-1);});
+    grp.addEventListener("dblclick",function(){open(d);});
+    grp.addEventListener("keydown",function(e){if(e.key==="Enter")open(d);});});
+  var tools=html("div",{class:"tools",style:"padding:0 10px 8px"},box);
+  html("button",{class:"btn",type:"button"},tools,"Download SVG").addEventListener("click",function(){saveSvg(s,"genor_network.svg");});
+  if(g.string)link(tools,g.string).textContent="Open in STRING";
+  html("span",{class:"note"},tools,"Hover a gene to highlight its partners; drag to rearrange; double-click (or Enter) opens its gene page. Circle size: number of interactions. Line width: STRING score.");
+}
+
+/* ---- expression heatmap (GTEx tissues or HPA cell types): log2(value+1), one-hue sequential ramp */
+function heat(box,x,kind){
+  var cols=kind==="cells"?x.cell_types:x.tissues,vals=kind==="cells"?x.ntpm:x.tpm,unit=kind==="cells"?"nTPM":"TPM",urls=x.urls||[];
+  var P=pal(),ramp=P.ramp,ink=P.ink,ink2=P.ink2,surf=P.surf;
+  var longest=Math.max.apply(null,cols.map(function(t){return Math.min(32,t.length);}));
+  var C=15,GAP=1,LEFT=120,TOP=Math.max(60,Math.round(20+4.9*longest)),nr=x.genes.length,nc=cols.length,W=LEFT+nc*(C+GAP)+70,H=TOP+nr*(C+GAP)+46;
+  var v=vals.map(function(r){return r.map(function(t){return Math.log2(t+1);});});
+  var gmax=Math.max.apply(null,v.map(function(r){return Math.max.apply(null,r);}))||1,mode=box.dataset.mode||"abs";
+  var tools=html("div",{class:"tools",style:"padding:8px 10px 0"},box);
+  var b1=html("button",{class:"btn",type:"button","aria-pressed":"true"},tools,"Same scale for all genes");
+  var b2=html("button",{class:"btn",type:"button","aria-pressed":"false"},tools,"Relative to each gene's maximum");
+  var dl=html("button",{class:"btn",type:"button"},tools,"Download SVG");
+  var what=kind==="cells"?"Human Protein Atlas cell types":"GTEx tissues";
+  var s=svg("svg",{class:"heat",viewBox:"0 0 "+W+" "+H,role:"img","aria-label":"Expression of "+nr+" genes in "+nc+" "+what,style:"--w:"+W+"px;width:"+W+"px"},box);  /* drawn at true size: 15px cells, readable labels */
+  svg("rect",{width:W,height:H,fill:surf},s);
+  cols.forEach(function(t,j){var cx=LEFT+j*(C+GAP)+C/2;svg("text",{transform:"translate("+(cx+3)+","+(TOP-6)+") rotate(-60)","font-size":10.5,"font-family":FONT,fill:ink2},s,t.length>32?t.slice(0,31)+"…":t);});
+  var cells=[];
+  x.genes.forEach(function(gname,i){svg("text",{x:LEFT-6,y:TOP+i*(C+GAP)+C-3.5,"text-anchor":"end","font-size":11,"font-family":FONT,fill:ink},link(s,urls[i],true),gname);
+    cells.push(cols.map(function(t,j){var r=svg("rect",{x:LEFT+j*(C+GAP),y:TOP+i*(C+GAP),width:C,height:C,rx:2},s);
+      hover(r,gname+" · "+t+": "+vals[i][j]+" "+unit+(kind==="cells"?"":" (median)"));return r;}));});
+  var ly=TOP+nr*(C+GAP)+14,lab=svg("text",{x:LEFT+ramp.length*16+8,y:ly+11,"font-size":11,"font-family":FONT,fill:ink2},s);
+  ramp.forEach(function(c,i){svg("rect",{x:LEFT+i*16,y:ly,width:16,height:12,fill:c},s);});
+  svg("text",{x:LEFT-6,y:ly+11,"text-anchor":"end","font-size":11,"font-family":FONT,fill:ink2},s,"0");
+  function paint(){box.dataset.mode=mode;v.forEach(function(row,i){var mx=mode==="abs"?gmax:(Math.max.apply(null,row)||1);
+      row.forEach(function(val,j){cells[i][j].setAttribute("fill",ramp[Math.min(ramp.length-1,Math.floor(val/mx*ramp.length))]);});});
+    lab.textContent=mode==="abs"?(Math.pow(2,gmax)-1).toFixed(0)+" "+unit+" (log2 scale, same for all genes)":"each gene's own maximum (log2 scale)";
+    b1.setAttribute("aria-pressed",String(mode==="abs"));b2.setAttribute("aria-pressed",String(mode==="row"));}
+  b1.addEventListener("click",function(){mode="abs";paint();});b2.addEventListener("click",function(){mode="row";paint();});
+  dl.addEventListener("click",function(){saveSvg(s,kind==="cells"?"genor_cell_type_expression.svg":"genor_tissue_expression.svg");});
+  paint();
+}
+
+/* SVG charts carry literal colours, so they are redrawn when the theme changes; HTML bars follow CSS */
+function drawAll(svgOnly){[].forEach.call(document.querySelectorAll("[data-viz]"),function(box){var g=D.genes[+box.dataset.run],kind=box.dataset.viz;
+  if(svgOnly&&kind!=="network"&&kind!=="heat")return;
+  box.textContent="";
+  if(kind==="network")network(box,g);
+  else if(kind==="heat")heat(box,box.dataset.src==="cells"?g.cells:g.expr,box.dataset.src);
+  else bars(box,g.terms.filter(function(t){return (t.source==="HPA")===(kind==="hpa");}));});}
+drawAll(false);
+
+/* ---- theme: light by default, dark on request, remembered; printing is always light */
+var tbtn=document.getElementById("theme");
+function label(){var d=dark();tbtn.setAttribute("aria-pressed",String(d));tbtn.title=d?"Switch to the light theme":"Switch to the dark theme";}
+tbtn.addEventListener("click",function(){var d=root.getAttribute("data-theme")!=="dark";
+  if(d)root.setAttribute("data-theme","dark");else root.removeAttribute("data-theme");
+  try{localStorage.setItem("genor-theme",d?"dark":"light");}catch(e){}
+  label();drawAll(true);});
+label();
+function printMode(on){if(printing===on)return;var was=dark();printing=on;if(was||dark())drawAll(true);}
+addEventListener("beforeprint",function(){printMode(true);});addEventListener("afterprint",function(){printMode(false);});
+try{matchMedia("print").addEventListener("change",function(e){printMode(e.matches);});}catch(e){}
+})();
+</script>
+</body>
+</html>

@@ -6,6 +6,8 @@
 #   user       the user installs it (licence forbids redistribution) and registers it:
 #              genor backend add <name> <path>
 #
+# Platform entries: url, sha256, member, and for the tools genor setup offers, size (download bytes)
+# and disk (unpacked bytes), both measured by the maintainers.
 # Platform keys: linux-x86_64, linux-x86_64-avx2, darwin-arm64, darwin-x86_64
 
 [plink2]
@@ -20,18 +22,26 @@ provides = ["clump", "ld"]
 citation = "plink2"
 [plink2.platforms.linux-x86_64-avx2]
 url = "https://s3.amazonaws.com/plink2-assets/alpha7/plink2_linux_avx2_20261107.zip"
+size = 7585140
+disk = 27257139
 sha256 = "62e2846268e1b427c22cc0ed1257cf5b4b1dea27f106d628784bc0aa3bb9d57d"
 member = "plink2"
 [plink2.platforms.linux-x86_64]
 url = "https://s3.amazonaws.com/plink2-assets/alpha7/plink2_linux_x86_64_20261107.zip"
+size = 7607701
+disk = 27410795
 sha256 = "8f931c1f5147b53171530ce9f41e4fb1312e7d3e3729c9db7f81c5dd34bb4297"
 member = "plink2"
 [plink2.platforms.darwin-arm64]
 url = "https://s3.amazonaws.com/plink2-assets/alpha7/plink2_mac_arm64_20261107.zip"
+size = 1857078
+disk = 3713696
 sha256 = "363f898a40e73967323fe3f4996115ea10561a2510914d7771a2e397fe5c9efa"
 member = "plink2"
 [plink2.platforms.darwin-x86_64]
 url = "https://s3.amazonaws.com/plink2-assets/alpha7/plink2_mac_20261107.zip"
+size = 2125421
+disk = 4475784
 sha256 = "b5c57a342afc3fa7ef986cf5b43411ceec4ec45d67e0a832103384bfd09df1af"
 member = "plink2"
 

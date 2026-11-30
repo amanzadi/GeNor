@@ -95,11 +95,19 @@ out must be inside the workspace.
 ## `run_analysis`(`method`, `params`, `wait_seconds`?)
 
 Run an analysis as a background job. method is one of:
-sumstats.load, sumstats.liftover, meta, ldsc.h2, ldsc.rg, clump, mr, pleio, finemap.abf, coloc.abf, magma.gene, magma.sets.
+sumstats.load, sumstats.liftover, meta, ldsc.h2, ldsc.rg, clump, mr, pleio, finemap.abf, coloc.abf, magma.gene, magma.sets, genes.
 params use the CLI option names with underscores (see list_methods). Returns the result if done within
 wait_seconds, else a job_id to poll.
 
-## `sumstats_load`(`file`, `trait`, `out`?, `build`?, `ancestry`?, `n`?, `n_cases`?, `n_controls`?, `population_prevalence`?, `effect_type`?, `columns`?, `maf`?, `info`?, `drop_mhc`?, `wait_seconds`?)
+## `setup`(`components`?, `confirmed_by_user`?, `wait_seconds`?)
+
+Choose what to install: ldsc, ldsc-eas, liftover, clump-eur, clump-eas, clump-afr, clump-amr,
+clump-sas, genes, pleio, magma. No components:
+every component with its licences, download and disk sizes; show these to the user and ask which
+they want. With components: the de-duplicated total for that choice. Installs only with
+confirmed_by_user=true, after the user has agreed to the licences and the size.
+
+## `sumstats_load`(`file`, `trait`, `out`?, `build`?, `ancestry`?, `n`?, `n_cases`?, `n_controls`?, `population_prevalence`?, `effect_type`?, `columns`?, `maf`?, `info`?, `drop_mhc`?, `allow_large_loss`?, `wait_seconds`?)
 
 Load a user's summary statistics file: detect columns, standardise, infer build, QC, plots.
 Returns the trait directory (pass it to other tools). Do not guess ancestry or N: ask the user.
@@ -113,11 +121,11 @@ GeNor never downloads GWAS itself; the user downloads and gives a local path.
 
 | method | CLI | params |
 |---|---|---|
-| `sumstats.load` | `genor sumstats load` | file, trait, out, build, ancestry, n, n_cases, n_controls, population_prevalence, effect_type, columns{canonical:filecol}, maf, info, drop_mhc |
+| `sumstats.load` | `genor sumstats load` | file, trait, out, build, ancestry, n, n_cases, n_controls, population_prevalence, effect_type, columns{canonical:filecol}, maf, info, drop_mhc, allow_large_loss (default false: QC losing >=90% of variants is an error) |
 | `sumstats.liftover` | `genor sumstats liftover` | trait, to (GRCh37|GRCh38), out |
 | `meta` | `genor meta run` | traits[list of trait dirs], scheme (ivw|samplesize), name, out |
 | `ldsc.h2` | `genor ldsc h2` | trait, pop_prev, intercept, ref, w, out |
-| `ldsc.rg` | `genor ldsc rg` | trait1, trait2, pop_prev1, pop_prev2, out |
+| `ldsc.rg` | `genor ldsc rg` | trait1, trait2, pop_prev1, pop_prev2, ref, w, out |
 | `clump` | `genor clump run` | trait, mode (plink|distance), preset (loci|mr), p1, r2, kb, panel, out |
 | `mr` | `genor mr run` | exposure, outcome, p_threshold, clump_mode (plink|distance), panel, instruments, exclude_mhc, overlap (none|partial|substantial|unknown), nboot, seed, out |
 | `pleio` | `genor pleio run` | trait1, trait2, stat (condfdr|conjfdr), fdr, randprune_n, seed, keep_mhc, prepare_only, ref_mat, template, out |
@@ -125,3 +133,4 @@ GeNor never downloads GWAS itself; the user downloads and gives a local path.
 | `coloc.abf` | `genor coloc abf` | trait1, trait2, region or lead, window_kb, p1, p2, p12, out |
 | `magma.gene` | `genor magma gene` | trait, gene_loc, ref_bfile, up_kb, down_kb, out |
 | `magma.sets` | `genor magma sets` | genes_raw, set_annot or covar, out |
+| `genes` | `genor genes run` | loci (clump run dir) or gene[list of symbols] or genes_file, build, top, window_kb, required_score, sources (comma-separated), background (file), out |

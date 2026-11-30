@@ -8,6 +8,14 @@ Check platform, backends and reference data; say what each missing piece blocks.
 
 
 
+### `genor setup`
+
+Choose what to install. No arguments: every component with licences and sizes. With components:
+the de-duplicated download and disk total for that choice; add --yes to install.
+
+- `COMPONENTS` (one or more)
+- `--yes`, `-y`: Install the chosen components
+
 ### `genor version`
 
 Print the GeNor version.
@@ -60,6 +68,7 @@ Parse a summary statistics file (any common format, GWAS-VCF), standardise, QC, 
 - `--maf`: Minimum MAF. (default: `0.01`)
 - `--info`: Minimum imputation INFO. (default: `0.8`)
 - `--drop-mhc`, `--no-drop-mhc`: Remove chr6:25-34 Mb (default: keep and flag).
+- `--allow-large-loss`, `--no-allow-large-loss`: Continue (with a serious warning) when QC removes 90% or more of the variants.
 - `--plots`, `--no-plots`: Write Manhattan and QQ plots. (default: `True`)
 
 ### `genor sumstats liftover`
@@ -93,8 +102,8 @@ SNP heritability with LD score regression.
 
 - `TRAIT`
 - `--out`, `-o`: Run directory to write (created).
-- `--ref`: refdata name of LD scores (default: `ldsc-ldscores-eur`)
-- `--w`: refdata name of regression weights (default: `ldsc-weights-eur`)
+- `--ref`: refdata name of LD scores (default: by trait ancestry)
+- `--w`: refdata name of regression weights (default: by trait ancestry)
 - `--pop-prev`: Population prevalence (binary traits).
 - `--intercept`: Constrain the intercept.
 
@@ -105,8 +114,8 @@ Genetic correlation between two traits with LD score regression.
 - `TRAIT1`
 - `TRAIT2`
 - `--out`, `-o`: Run directory to write (created).
-- `--ref`:  (default: `ldsc-ldscores-eur`)
-- `--w`:  (default: `ldsc-weights-eur`)
+- `--ref`: refdata name of LD scores (default: by trait1 ancestry)
+- `--w`: refdata name of regression weights (default: by trait1 ancestry)
 - `--pop-prev1`: Population prevalence of trait1 (binary)
 - `--pop-prev2`: Population prevalence of trait2 (binary)
 
@@ -226,6 +235,26 @@ MAGMA gene-set or gene-property (cell type / tissue) analysis.
 - `--out`, `-o`: Run directory to write (created).
 - `--set-annot`: Gene-set file (e.g. MSigDB)
 - `--covar`: Gene-property file (e.g. tissue/cell-type expression)
+
+## `genor genes`
+
+Loci to genes, then STRING network, g:Profiler enrichment and GTEx expression.
+
+### `genor genes run`
+
+Nearest protein-coding gene per locus (Ensembl), STRING network, g:Profiler enrichment and,
+if installed, GTEx tissue expression. The report shows these as interactive tabs.
+
+- `--out`, `-o`: Run directory to write (created).
+- `--loci`: Run directory of genor clump run (or its index_variants.tsv)
+- `--gene`: Gene symbol, repeatable (instead of --loci)
+- `--genes-file`: File with gene symbols, one per line (instead of --loci)
+- `--build`: GRCh37 | GRCh38 (default: the clumped trait's build)
+- `--top`: Map at most this many loci, smallest p first (default: `50`)
+- `--window-kb`: Search window around each index variant (default: `500`)
+- `--required-score`: STRING confidence cut-off (0-1000) (default: `700`)
+- `--sources`: g:Profiler sources, comma-separated, e.g. GO:BP,REAC
+- `--background`: File with background genes, one per line
 
 ## `genor lookup`
 

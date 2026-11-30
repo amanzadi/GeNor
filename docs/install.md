@@ -125,10 +125,15 @@ genor --help
 
 ## Optional pieces
 
+`genor setup` lists every component with its licences, download size and size on disk;
+`genor setup <component> ... --yes` installs the ones you choose. In Claude Code: `/genor:setup`.
+
 | Need | Command | Notes |
 |---|---|---|
-| Clumping / LD | `genor backend install plink2` and `genor refdata fetch g1000-eur --yes` | 288 MB panel |
-| LDSC | `genor refdata fetch ldsc-ldscores-eur ldsc-weights-eur` | 25 MB |
+| Clumping / LD | `genor setup clump-eur --yes` (or `clump-eas`) | PLINK 2 + the panel: about 280 MB to download, 1.5 GB on disk |
+| LDSC | `genor setup ldsc --yes` | 25 MB |
+| Liftover | `genor setup liftover --yes` | 1.4 MB |
+| Tissue expression in the report | `genor setup genes --yes` | GTEx v8 median TPM, 6.6 MB |
 | condFDR / conjFDR | run GeNor on Python 3.13 with the pleioFDR port (below) | 262 MB template + 2.4 GB reference, ~12 GB RAM |
 | MAGMA | download from https://cncr.nl/research/magma/, then `genor backend add magma /path/to/magma` | licence forbids bundling |
 | COJO, SMR binaries | `genor backend install gcta` / `smr` | commands that drive them are on the roadmap |

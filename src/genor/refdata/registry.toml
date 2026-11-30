@@ -4,15 +4,18 @@
 # hashes seen on 2026-11-25). An entry with `hash = ""` would be unpinned: GeNor refuses them unless
 # the user passes --allow-unpinned, and records the hash it saw in the manifest.
 #
-# Fields: url, hash ("sha256:..."), size (bytes), build, ancestry,
+# Fields: url, hash ("sha256:..."), size (download bytes), disk (bytes on disk after unpacking,
+# measured by the maintainers; omitted when equal to size), build, ancestry,
 # licence, unpack ("tgz" | "zip" | "gzip" | ""), provides (what methods use it),
-# citation (key in citations.toml).
+# citation (key in citations.toml). Optional: column (LD score column when not `L2`), panels
+# (populations of a multi-population PLINK archive, each a whole-genome `<POP>.bed/.bim/.fam`).
 
 [ldsc-weights-eur]
 description = "LDSC regression weights / LD scores, HapMap3 SNPs without MHC, 1000G Phase 3 EUR (the eur_w_ld_chr equivalent)"
 url = "https://zenodo.org/api/records/10515792/files/1000G_Phase3_weights_hm3_no_MHC.tgz/content"
 hash = "sha256:d3e29112c64766dcee0ad9ec69ebda3d24cbe29ddb559d75443b10bcf8756c91"
 size = 12757654
+disk = 12751798
 build = "GRCh37"
 ancestry = "EUR"
 licence = "CC BY 4.0"
@@ -26,6 +29,7 @@ description = "LD scores for HapMap3 SNPs with M_5_50 counts, 1000G Phase 3 EUR 
 url = "https://zenodo.org/api/records/10515792/files/1000G_Phase3_ldscores.tgz/content"
 hash = "sha256:470fe954080ba164f6b18ca2be8f8a6e2585d983b4a248556b5ffff2c3d0145f"
 size = 13362450
+disk = 13371096
 build = "GRCh37"
 ancestry = "EUR"
 licence = "CC BY 4.0"
@@ -34,11 +38,41 @@ prefix = "LDscore/LDscore."
 provides = ["ldsc.h2", "ldsc.rg"]
 citation = "ldsc-ref-zenodo"
 
+[ldsc-weights-eas]
+description = "LDSC regression weights, HapMap3 SNPs without MHC, 1000G Phase 3 EAS (pairs with ldsc-ldscores-eas)"
+url = "https://zenodo.org/api/records/10515792/files/1000G_Phase3_EAS_weights_hm3_no_MHC.tgz/content"
+hash = "sha256:a8597ce0dcc5b6267b8f704594a00dbf0edbfc4b5d91686aeb63d3c8e601ed86"
+size = 11470436
+disk = 11481172
+build = "GRCh37"
+ancestry = "EAS"
+licence = "CC BY 4.0"
+unpack = "tgz"
+prefix = "1000G_Phase3_EAS_weights_hm3_no_MHC/weights.EAS.hm3_noMHC."
+provides = ["ldsc.h2", "ldsc.rg"]
+citation = "ldsc-ref-zenodo"
+
+[ldsc-ldscores-eas]
+description = "LD scores for HapMap3 SNPs with M_5_50 counts, 1000G Phase 3 EAS: the all-SNP `baseL2` column of the S-LDSC baseline v1.2 EAS archive (LDSC --ref-ld; the other 52 annotation columns are not used; pairs with ldsc-weights-eas)"
+url = "https://zenodo.org/api/records/10515792/files/1000G_Phase3_EAS_baseline_v1.2_ldscores.tgz/content"
+hash = "sha256:39992e752ae83e0aee6bdf8fbeae3a24d797974232bc4da932851b941b05c1c4"
+size = 280270765
+disk = 283523273
+build = "GRCh37"
+ancestry = "EAS"
+licence = "CC BY 4.0"
+unpack = "tgz"
+prefix = "baseline."
+column = "baseL2"
+provides = ["ldsc.h2", "ldsc.rg"]
+citation = "ldsc-ref-zenodo"
+
 [g1000-eur]
 description = "1000 Genomes Phase 3 EUR genotypes in PLINK format (LD reference for clumping and LD lookups; 489 samples)"
 url = "https://zenodo.org/api/records/10515792/files/1000G_Phase3_plinkfiles.tgz/content"
 hash = "sha256:18383e998035521270d158b0aa4e546d269fc938f6e8490ff6916b644330f5df"
 size = 288277344
+disk = 1593837597
 build = "GRCh37"
 ancestry = "EUR"
 licence = "CC BY 4.0 (Zenodo packaging); 1000 Genomes data are open access"
@@ -52,6 +86,7 @@ description = "1000 Genomes Phase 3 EAS genotypes in PLINK format (LD reference 
 url = "https://zenodo.org/api/records/10515792/files/1000G_Phase3_EAS_plinkfiles.tgz/content"
 hash = "sha256:4e31e1c5eeb7260c921ff56ad5035aa396612760fa729c9432d3a7d17b25cbd6"
 size = 322780480
+disk = 1825658548
 build = "GRCh37"
 ancestry = "EAS"
 licence = "CC BY 4.0 (Zenodo packaging); 1000 Genomes data are open access"
@@ -59,6 +94,22 @@ unpack = "tgz"
 prefix = "auto"
 provides = ["clump", "ld", "cojo"]
 citation = "1000g"
+
+[g1000-ieu]
+description = "1000 Genomes Phase 3 genotypes for all five super-populations (AFR, AMR, EAS, EUR, SAS) in PLINK format, one whole-genome fileset per population (autosomes, SNPs with MAF > 0.01 in that population, INDELs removed, mostly rsIDs): the MRC IEU LD reference used by TwoSampleMR/ieugwasr. GeNor uses it for AFR, AMR and SAS clumping; one 1.5 GB archive (7.3 GB on disk) holds all five populations, so installing it for one ancestry installs all"
+# plain HTTP: the server's HTTPS certificate had expired when this was pinned (2026-11-30); the sha256 pin guards integrity
+url = "http://fileserve.mrcieu.ac.uk/ld/1kg.v3.tgz"
+hash = "sha256:06125160770fc65adf0296fe9a461011a910338bd106b4e319add13e81ab3670"
+size = 1567805147
+disk = 7850986012
+build = "GRCh37"
+ancestry = "AFR, AMR, EAS, EUR, SAS"
+panels = ["AFR", "AMR", "EAS", "EUR", "SAS"]
+licence = "No licence stated by MRC IEU; derived from 1000 Genomes Phase 3, which IGSR releases without restrictions on use (cite the 1000 Genomes Project)"
+unpack = "tgz"
+prefix = "auto"
+provides = ["clump", "ld"]
+citation = "opengwas"
 
 [chain-hg19-to-hg38]
 description = "UCSC liftOver chain GRCh37 -> GRCh38"
@@ -111,3 +162,30 @@ unpack = ""
 filename = "ref9545380_1kgPhase3eur_LDr2p1.mat"
 provides = ["pleio.condfdr", "pleio.conjfdr"]
 citation = "pleiofdr"
+
+[gtex-v8-median-tpm]
+description = "GTEx v8 median gene expression (TPM) for 56,200 genes in 54 tissues (tissue expression of mapped genes in genor genes run)"
+url = "https://storage.googleapis.com/adult-gtex/bulk-gex/v8/rna-seq/GTEx_Analysis_2017-06-05_v8_RNASeQCv1.1.9_gene_median_tpm.gct.gz"
+hash = "sha256:ee7201ff2f280b0de5657d4b08e9a240362d9757efed7f7bd5dba35a5f8617b8"
+size = 6952331
+build = "any (GENCODE v26 gene IDs)"
+ancestry = "any"
+licence = "GTEx open-access data (no dbGaP application); cite the GTEx Consortium"
+unpack = ""
+filename = "GTEx_Analysis_2017-06-05_v8_RNASeQCv1.1.9_gene_median_tpm.gct.gz"
+provides = ["genes.expression"]
+citation = "gtex"
+
+[hpa-single-cell-type]
+description = "Human Protein Atlas v23 single-cell type RNA expression (nTPM) for 20,082 genes in 81 cell types (cell-type expression of mapped genes in genor genes run)"
+url = "https://v23.proteinatlas.org/download/rna_single_cell_type.tsv.zip"
+hash = "sha256:f2a3d78fde72902dc8dde79689f512b972b7863160d1cd45382a7bd27e6349c2"
+size = 8537360
+disk = 74101573
+build = "any (Ensembl gene IDs)"
+ancestry = "any"
+licence = "Human Protein Atlas v23: Creative Commons Attribution-ShareAlike 3.0 International (https://v23.proteinatlas.org/about/licence); cite Karlsson et al. 2021"
+unpack = "zip"
+filename = "rna_single_cell_type.tsv"
+provides = ["genes.cell_types"]
+citation = "hpa-single-cell"

@@ -7,7 +7,12 @@ description: Build and write up GeNor results - genor report build (Markdown + H
 Every GeNor analysis writes a run directory with `manifest.json` (inputs with SHA-256, parameters,
 versions, reference data, backends, warnings, decisions for the human, outputs, citations) and
 `result.json`. `genor report build` turns one or more run directories into `report.md` and
-`report.html`. The agent's job is to add the interpretation the tool cannot: correct scales,
+`report.html`. The HTML is one self-contained file (figures and tables embedded) with tabs:
+Overview (key numbers, traits, serious warnings, open decisions), Methods, Results, Caveats, Files,
+References, and, when a `genor genes run` directory is included, Genes, Network (interactive
+STRING graph), Pathways and Tissues & cells (GTEx heatmap, Human Protein Atlas terms). Tables sort,
+filter and download as CSV; figures download as PNG or SVG; "Save as PDF" prints every tab. The
+agent's job is to add the interpretation the tool cannot: correct scales,
 caveats, and wording that does not overstate.
 
 ## When to use
@@ -21,8 +26,10 @@ caveats, and wording that does not overstate.
 - Run directories from GeNor commands (each has `manifest.json`). List them with `genor runs`
   (MCP: `list_runs`); inspect one with MCP `read_run(run_dir)` or by reading `result.json`.
 - Answers from the human to every `ask_user` question raised by the runs.
-- For lookups (Open Targets, VEP, g:Profiler, STRING): the outputs you saved and the query date.
-  Lookups do not create run directories.
+- For genes, networks, pathways and tissues in the report: a `genor genes run` directory
+  (skill `gene-pathway-celltype`).
+- For other lookups (Open Targets, VEP): the outputs you saved and the query date. `genor lookup`
+  commands do not create run directories.
 
 ## Steps
 
@@ -43,12 +50,17 @@ caveats, and wording that does not overstate.
 5. Add lookup results and their citations by hand (see Reading the output).
 6. For MR runs, point the user to the STROBE-MR checklist in the report and list the items marked
    **HUMAN** that they must complete (see `mendelian-randomisation`).
-7. Give the user the paths to `report.md` and `report.html`, and the list of open caveats.
+7. Give the user the paths to `report.md` and `report.html`, and the list of open caveats. Tell
+   them to open the HTML in a browser; "Save as PDF" there makes the PDF.
 
 ## Defaults and why
 
 - `--out genor_report.md`, `--title "GeNor analysis report"`. HTML is written next to the
   Markdown with the same stem.
+- The HTML shows file names, not full paths, so it can be shared without naming the user's folders;
+  `manifest.json` keeps the full paths. Tables show the first 200 rows; the full files stay in the
+  run directories.
+- If any input is GeNor's bundled example, the report says so at the top.
 - Every report starts with GeNor's research-use notice: "GeNor is research software. It is not a
   medical device and must not be used for clinical decisions, diagnosis, or commercial services."
   Keep it.

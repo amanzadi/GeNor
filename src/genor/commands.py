@@ -32,17 +32,22 @@ from genor.sumstats.load import TraitMeta, load, open_trait, save_trait
 def doctor() -> dict[str, Any]:
     bk = backends.status()
     rd = refdata.status()
+    from genor.bundles import NOT_YET_METHODS, NOT_YET_USABLE
+
     blocked: dict[str, list[str]] = {}
     for b in bk:
         if not b["available"]:
-            for m in b["provides"]:
+            for m in set(b["provides"]) - NOT_YET_METHODS:
                 blocked.setdefault(m, []).append(f"backend {b['name']}: {b['how_to_enable']}")
     for r in rd:
         if not r["installed"]:
-            for m in r["provides"]:
+            for m in set(r["provides"]) - NOT_YET_METHODS:
                 blocked.setdefault(m, []).append(f"refdata {r['name']} ({r['size']}): genor refdata fetch {r['name']}")
-    ready_now = ["sumstats.load", "sumstats.qc", "sumstats.liftover*", "meta", "mr (with --clump-mode distance)",
-                 "finemap.abf", "coloc.abf", "report", "lookup.*", "example"]
+    for v in blocked.values():  # the 1000 Genomes panels are alternatives, one per ancestry
+        if sum("refdata g1000-" in x for x in v) > 1:
+            v.append("only the g1000 panel matching the GWAS ancestry is needed")
+    ready_now = ["sumstats.load", "sumstats.qc", "meta", "mr (with --clump-mode distance)",
+                 "finemap.abf", "coloc.abf", "genes (without tissue expression)", "report", "lookup.*", "example"]
     from genor.config import data_dir, jobs_dir
     return {
         "status": "ok",
@@ -58,6 +63,9 @@ def doctor() -> dict[str, Any]:
                     for r in rd],
         "works_without_downloads": ready_now,
         "blocked_until_setup": blocked,
+        "not_yet_usable": NOT_YET_USABLE,
+        "setup": "genor setup lists installable components with licences, download and disk sizes; "
+                 "genor setup <component> ... --yes installs the ones the user chooses.",
         "policy": "Summary statistics only. Users supply their own GWAS files; GeNor never "
                   "downloads GWAS or handles credentials.",
         "notice": RESEARCH_USE_NOTICE,
@@ -99,6 +107,9 @@ def example(out: Path) -> dict[str, Any]:
             f"genor sumstats load {out}/mdd_sim.tsv.gz --trait MDD_sim --ancestry EUR --population-prevalence 0.15 --out {out}/mdd",
             f"genor ldsc rg {out}/bmi {out}/mdd --out {out}/rg   (needs: genor refdata fetch ldsc-ldscores-eur ldsc-weights-eur)",
             f"genor mr run --exposure {out}/bmi --outcome {out}/mdd --clump-mode distance --overlap none --out {out}/mr",
+            f"genor clump run {out}/bmi --mode distance --out {out}/clump",
+            f"genor genes run --loci {out}/clump --out {out}/genes   (genes are placeholders: the data are simulated)",
+            f"genor report build {out}/bmi {out}/mdd {out}/mr {out}/clump {out}/genes --out {out}/report.md   (open report.html)",
         ],
     }
 
@@ -111,13 +122,14 @@ def sumstats_load(file: Path, trait: str, out: Path, *, build: str | None = None
                   n_controls: float | None = None, population_prevalence: float | None = None,
                   effect_type: str | None = None, columns: dict[str, str] | None = None,
                   maf: float = 0.01, info: float = 0.8, drop_mhc: bool = False,
-                  plots: bool = True) -> dict[str, Any]:
+                  allow_large_loss: bool = False, plots: bool = True) -> dict[str, Any]:
     from genor.report import plots as P
     from genor.sumstats.qc import run_qc
 
     params = dict(file=file, trait=trait, build=build, ancestry=ancestry, n=n, n_cases=n_cases,
                   n_controls=n_controls, population_prevalence=population_prevalence,
-                  effect_type=effect_type, columns=columns, maf=maf, info=info, drop_mhc=drop_mhc)
+                  effect_type=effect_type, columns=columns, maf=maf, info=info, drop_mhc=drop_mhc,
+                  allow_large_loss=allow_large_loss)
     with Run("sumstats.load", out, params) as run:
         run.add_input(file, "sumstats")
         run.cite("gwas-ssf")
@@ -126,8 +138,15 @@ def sumstats_load(file: Path, trait: str, out: Path, *, build: str | None = None
                            population_prevalence=population_prevalence, effect_type=effect_type,
                            columns=columns, w=run.warnings)
         meta.source_sha256 = run.inputs[0].get("sha256")
-        clean, report, _ = run_qc(df, meta.build, maf=maf, info=info, drop_mhc=drop_mhc, w=run.warnings)
+        # load() drops no rows, so n_input in the QC report is the file's row count.
+        clean, report, _ = run_qc(df, meta.build, maf=maf, info=info, drop_mhc=drop_mhc,
+                                  allow_large_loss=allow_large_loss, w=run.warnings)
         meta.qc = report
+        if report.get("large_loss"):
+            run.ask(f"QC removed most variants ({report['n_input'] - report['n_output']} of "
+                    f"{report['n_input']}). Is that expected for this file?", ["yes, continue", "no, re-map columns"],
+                    "See the qc_large_loss warning for the reasons; a mis-detected column or wrong "
+                    "build is the usual cause.")
         save_trait(clean, meta, run.dir)
         run.output("sumstats", run.dir / "sumstats.parquet")
         run.output("trait_meta", run.dir / "sumstats.json")
@@ -227,9 +246,12 @@ def meta_run(traits: list[Path], out: Path, scheme: str = "ivw", trait_name: str
 # ============================================================== LDSC
 
 
-def _ld_inputs(run: Run, ref: str, w: str):
-    from genor.methods.ldsc import load_reference
+def _ld_inputs(run: Run, ref: str | None, w: str | None, ancestry: str | None):
+    from genor.methods.ldsc import load_reference, refs_for
 
+    if ref is None or w is None:  # pick by the trait's recorded ancestry; never guessed
+        dr, dw = refs_for(ancestry)
+        ref, w = ref or dr, w or dw
     ld = load_reference(ref, w)
     for name in (ref, w):
         run.add_refdata(name, **refdata.info_for_manifest(name))
@@ -237,7 +259,7 @@ def _ld_inputs(run: Run, ref: str, w: str):
     return ld
 
 
-def ldsc_h2(trait: Path, out: Path, *, ref: str = "ldsc-ldscores-eur", w: str = "ldsc-weights-eur",
+def ldsc_h2(trait: Path, out: Path, *, ref: str | None = None, w: str | None = None,
             pop_prev: float | None = None, intercept: float | None = None) -> dict[str, Any]:
     from genor.methods import ldsc
 
@@ -245,7 +267,7 @@ def ldsc_h2(trait: Path, out: Path, *, ref: str = "ldsc-ldscores-eur", w: str = 
                               "intercept": intercept}) as run:
         df, meta = open_trait(trait)
         run.add_input(Path(trait) / "sumstats.parquet", "sumstats", trait=meta.trait)
-        ld = _ld_inputs(run, ref, w)
+        ld = _ld_inputs(run, ref, w, meta.ancestry)
         res = ldsc.h2(df, meta, ld, run.warnings, pop_prev=pop_prev, intercept=intercept)
         run.summary = {"trait": meta.trait, **res}
         if meta.trait_type == "binary" and res.get("h2_liability") is None:
@@ -261,8 +283,8 @@ def ldsc_h2(trait: Path, out: Path, *, ref: str = "ldsc-ldscores-eur", w: str = 
     return run.result()
 
 
-def ldsc_rg(trait1: Path, trait2: Path, out: Path, *, ref: str = "ldsc-ldscores-eur",
-            w: str = "ldsc-weights-eur", pop_prev1: float | None = None,
+def ldsc_rg(trait1: Path, trait2: Path, out: Path, *, ref: str | None = None,
+            w: str | None = None, pop_prev1: float | None = None,
             pop_prev2: float | None = None) -> dict[str, Any]:
     from genor.methods import ldsc
 
@@ -271,7 +293,7 @@ def ldsc_rg(trait1: Path, trait2: Path, out: Path, *, ref: str = "ldsc-ldscores-
         d2, m2 = open_trait(trait2)
         run.add_input(Path(trait1) / "sumstats.parquet", "sumstats", trait=m1.trait)
         run.add_input(Path(trait2) / "sumstats.parquet", "sumstats", trait=m2.trait)
-        ld = _ld_inputs(run, ref, w)
+        ld = _ld_inputs(run, ref, w, m1.ancestry)
         run.cite("ldsc-rg")
         res = ldsc.rg(d1, m1, d2, m2, ld, run.warnings, pop_prev=(pop_prev1, pop_prev2))
         (run.path("rg.json")).write_text(json.dumps(_jsonable(res), indent=2))
@@ -304,6 +326,7 @@ def clump_run(trait: Path, out: Path, *, mode: str = "plink", preset: str = "loc
         if mode == "plink":
             _record_plink(run)
             run.add_refdata(info["panel"], **refdata.info_for_manifest(info["panel"]))
+            run.cite(refdata.entry(info["panel"])["citation"])
         res.to_csv(run.path("index_variants.tsv"), sep="\t", index=False)
         run.output("index_variants", run.path("index_variants.tsv"))
         top = res.nsmallest(15, "p_value")
@@ -367,6 +390,7 @@ def mr_run(exposure: Path, outcome: Path, out: Path, *, p_threshold: float = 5e-
             if clump_mode == "plink":
                 _record_plink(run)
                 run.add_refdata(cinfo["panel"], **refdata.info_for_manifest(cinfo["panel"]))
+                run.cite(refdata.entry(cinfo["panel"])["citation"])
         if exclude_mhc:
             mm = mhc_mask(inst, mx.build)
             inst = inst[~mm]
@@ -612,6 +636,139 @@ def magma_sets(genes_raw: Path, out: Path, *, set_annot: Path | None = None,
         run.add_backend("magma", path=p, version=backends._version("magma", p))
         run.cite("magma")
         run.summary = magma.gene_set(genes_raw, set_annot or Path(), run.path("magma"), covar)
+    return run.result()
+
+
+# ============================================================== genes, networks, pathways
+
+
+def example_sha256() -> set[str]:
+    """SHA-256 of the bundled simulated GWAS files, to label results that come from them."""
+    from genor.runs import sha256_file
+
+    pkg = resources.files("genor.data").joinpath("example")
+    out = set()
+    for name in ("bmi_sim.tsv.gz", "mdd_sim.tsv.gz"):
+        with resources.as_file(pkg.joinpath(name)) as p:
+            out.add(sha256_file(p))
+    return out
+
+
+def genes_run(out: Path, *, loci: Path | None = None, gene: list[str] | None = None,
+              genes_file: Path | None = None, build: str | None = None, top: int = 50,
+              window_kb: int = 500, required_score: int = 700, sources: list[str] | None = None,
+              background: Path | None = None) -> dict[str, Any]:
+    from genor.guards import norm_build
+    from genor.lookup import services as S
+    from genor.methods import genes as G
+    from genor.runs import read_manifest
+
+    symbols = list(gene or []) + (Path(genes_file).read_text().split() if genes_file else [])
+    if bool(loci) == bool(symbols):
+        raise GenorError("Give either --loci (a genor clump run) or genes (--gene / --genes-file).",
+                         code="bad_param")
+    if window_kb > 2500:
+        raise GenorError("--window-kb is limited to 2500 (Ensembl regions up to 5 Mb).", code="bad_param")
+    with Run("genes", out, {"loci": loci, "gene": gene, "genes_file": genes_file, "build": build, "top": top,
+                            "window_kb": window_kb, "required_score": required_score, "sources": sources,
+                            "background": background}) as run:
+        if loci:
+            tsv = Path(loci) / "index_variants.tsv" if Path(loci).is_dir() else Path(loci)
+            if not tsv.exists():
+                raise GenorError(f"{tsv} not found", code="file_not_found",
+                                 hint="Pass the run directory written by genor clump run.")
+            run.add_input(tsv, "loci")
+            if (tsv.parent / "manifest.json").exists():  # build and provenance from the clumped trait
+                for i in read_manifest(tsv.parent).get("inputs", []):
+                    meta_p = Path(i["path"]).parent / "sumstats.json"
+                    if meta_p.exists():
+                        tm = json.loads(meta_p.read_text())
+                        build = build or tm.get("build")
+                        if tm.get("source_sha256") in example_sha256():
+                            run.warn("simulated_data", "These loci come from GeNor's simulated example GWAS. "
+                                     "The variants sit at real positions, so real genes are returned, but the "
+                                     "genes, network and enrichments carry no biological meaning.", "serious")
+            b = norm_build(build) if build else None
+            if b is None:
+                raise NeedsUserDecision("Genome build of the loci is unknown.",
+                                        "Which genome build are the loci on?", ["GRCh37", "GRCh38"])
+            idx = pd.read_csv(tsv, sep="\t")
+            need = {"chromosome", "base_pair_location"} - set(idx.columns)
+            if need:
+                raise GenorError(f"{tsv} lacks columns: {', '.join(sorted(need))}", code="bad_param",
+                                 hint="Pass the index_variants.tsv written by genor clump run.")
+            if "p_value" in idx:
+                idx = idx.sort_values("p_value")
+            if len(idx) > top:
+                run.warn("genes_loci_truncated", f"Only the {top} loci with the smallest p-values of "
+                         f"{len(idx)} were mapped (--top).", "info")
+            table = G.nearest_genes(idx.head(top), b, window_kb)
+            table["distance_bp"] = table["distance_bp"].astype("Int64")
+            run.cite("ensembl")
+            run.warn("nearest_gene_mapping", "Genes are the nearest protein-coding gene to each index variant "
+                     f"(within {window_kb} kb). The nearest gene is often not the causal one; confirm with "
+                     "fine-mapping, colocalisation or Open Targets L2G before naming a gene.", "info")
+            n_none = int(table["gene"].isna().sum())
+            if n_none:
+                run.warn("genes_locus_without_gene", f"{n_none} loci have no protein-coding gene within "
+                         f"{window_kb} kb.", "info")
+        else:
+            table = pd.DataFrame({"gene": list(dict.fromkeys(symbols)), "gene_id": None})
+        table.to_csv(run.output("genes", run.path("genes.tsv")), sep="\t", index=False)
+        names = list(dict.fromkeys(table["gene"].dropna()))
+        summary: dict[str, Any] = {"mapping": "nearest protein-coding gene" if loci else "user-supplied genes",
+                                   "build": build if loci else None, "n_loci": len(table) if loci else None,
+                                   "n_genes": len(names), "genes": names[:60]}
+        if len(names) >= 2:
+            net = S.string_network(names, required_score=required_score)
+            pd.DataFrame(net["edges"], columns=["a", "b", "score"]).to_csv(
+                run.output("network", run.path("network.tsv")), sep="\t", index=False)
+            summary["network"] = {"string_version": net["string_version"], "required_score": required_score,
+                                  "n_edges": net["n_edges"], "ppi_enrichment": net["ppi_enrichment"]}
+            if net["n_edges"] > len(net["edges"]):
+                run.warn("network_truncated", f"STRING returned {net['n_edges']} edges; the first "
+                         f"{len(net['edges'])} are kept.", "info")
+            bg = Path(background).read_text().split() if background else None
+            enr = S.gprofiler(names, bg, sources)
+            pd.DataFrame(enr["terms"], columns=["source", "term_id", "name", "p_value", "term_size",
+                                                "intersection_size"]).to_csv(
+                run.output("enrichment", run.path("enrichment.tsv")), sep="\t", index=False)
+            summary["enrichment"] = {k: enr[k] for k in ("n_terms", "gprofiler_version", "background")}
+            summary["enrichment"]["top"] = [{k: t[k] for k in ("source", "name", "p_value")}
+                                            for t in enr["terms"][:10]]
+            if enr["n_terms"] > len(enr["terms"]):
+                run.warn("enrichment_truncated", f"g:Profiler returned {enr['n_terms']} terms; the "
+                         f"{len(enr['terms'])} with the smallest p-values are kept.", "info")
+            run.cite("string", "gprofiler")
+            if not bg:
+                run.warn("enrichment_default_background", "Enrichment used all annotated genes as background, "
+                         "which is usually too broad for genes taken from GWAS loci. Ask the user for a "
+                         "background (--background).", "warning")
+        else:
+            run.warn("genes_too_few", "Fewer than 2 genes: no network or enrichment was run.", "warning")
+        if refdata.is_installed("gtex-v8-median-tpm") and names:
+            expr = G.gtex_expression(refdata.file_in("gtex-v8-median-tpm"), table.dropna(subset=["gene"]))
+            expr.to_csv(run.output("expression", run.path("expression.tsv")), sep="\t")
+            run.add_refdata("gtex-v8-median-tpm", **refdata.info_for_manifest("gtex-v8-median-tpm"))
+            run.cite("gtex")
+            summary["expression"] = {"source": "GTEx v8 median TPM", "n_genes_matched": len(expr),
+                                     "n_tissues": expr.shape[1]}
+        else:
+            run.warn("gtex_not_installed", "No tissue expression table: the GTEx v8 dataset (6.6 MB) is not "
+                     "installed. Ask the user, then: genor setup genes --yes", "info")
+        if refdata.is_installed("hpa-single-cell-type") and names:
+            cells = G.hpa_cell_types(refdata.file_in("hpa-single-cell-type"), table.dropna(subset=["gene"]))
+            cells.to_csv(run.output("cells", run.path("cells.tsv")), sep="\t")
+            run.add_refdata("hpa-single-cell-type", **refdata.info_for_manifest("hpa-single-cell-type"))
+            run.cite("hpa-single-cell")
+            summary["cell_types"] = {"source": "Human Protein Atlas v23 single-cell type nTPM",
+                                     "n_genes_matched": len(cells), "n_cell_types": cells.shape[1]}
+        else:
+            run.warn("hpa_cells_not_installed", "No cell-type expression table: the Human Protein Atlas "
+                     "single-cell type dataset (8.5 MB download, 74 MB on disk) is not installed. Ask the "
+                     "user, then: genor setup genes --yes", "info")
+        run.summary = summary
+        run.next_steps = [f"genor report build {run.dir} <other run dirs> --out report.md"]
     return run.result()
 
 

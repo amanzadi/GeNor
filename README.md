@@ -50,7 +50,7 @@ gene-level follow-up, with a reproducible record of every step. It installs with
 ```
 
 This installs the GeNor skills, the MCP server, slash commands (`/genor:pipeline`, `/genor:mr`,
-`/genor:rg`, `/genor:doctor`, `/genor:example`) and puts `genor` on Claude's PATH. Then ask, in a
+`/genor:rg`, `/genor:doctor`, `/genor:setup`, `/genor:example`) and puts `genor` on Claude's PATH. Then ask, in a
 folder with your files:
 
 > Estimate the genetic correlation and causal effect of BMI on depression from `bmi.tsv.gz`
@@ -82,12 +82,18 @@ genor example --out ex
 genor sumstats load ex/bmi_sim.tsv.gz --trait BMI_sim --ancestry EUR --out runs/bmi
 genor sumstats load ex/mdd_sim.tsv.gz --trait MDD_sim --ancestry EUR \
       --population-prevalence 0.15 --out runs/mdd
-genor refdata fetch ldsc-ldscores-eur ldsc-weights-eur          # 25 MB
+genor setup                                  # what can be installed: licences, download and disk sizes
+genor setup ldsc clump-eur genes --yes       # LD scores, PLINK 2 + 1000G EUR, GTEx: 0.3 GB download, 1.5 GB on disk
 genor ldsc rg runs/bmi runs/mdd --out runs/rg
-genor backend install plink2 && genor refdata fetch g1000-eur --yes   # 288 MB LD panel
 genor mr run --exposure runs/bmi --outcome runs/mdd --overlap none --out runs/mr
-genor report build runs/bmi runs/mdd runs/rg runs/mr --out report.md
+genor clump run runs/bmi --out runs/clump
+genor genes run --loci runs/clump --out runs/genes   # nearest genes, STRING network, enrichment, GTEx
+genor report build runs/bmi runs/mdd runs/rg runs/mr runs/clump runs/genes --out report.md
 ```
+
+Open `report.html`: one self-contained file with tabs for the overview, methods, results, genes,
+an interactive gene network, pathways, tissues, caveats and references, and a Save as PDF button.
+(For the simulated example the genes are placeholders, and the report says so.)
 
 What comes back (truth in parentheses):
 
@@ -117,7 +123,8 @@ from the run, the ones it can partly fill, and the ones only the authors can wri
 | Colocalisation | coloc ABF (H0–H4) | native |
 | Gene analysis | MAGMA gene, gene-set, gene-property | MAGMA, installed by the user (licence forbids bundling) |
 | Lookups | Open Targets Platform (targets, diseases, credible sets, L2G, coloc), Ensembl VEP and genes in region, STRING v12, g:Profiler | public APIs, no keys |
-| Reports | Markdown + HTML combining runs, warnings, decisions and references | native |
+| Genes, networks, pathways, tissues | nearest gene per locus, STRING network, g:Profiler enrichment, GTEx v8 tissue and Human Protein Atlas cell-type expression (`genor genes run`) | public APIs + GTEx table |
+| Reports | Markdown, and a self-contained tabbed HTML report with interactive network, pathway and tissue views, light and dark themes, links to the source databases, CSV/PNG/SVG downloads and Save as PDF | native |
 
 Not yet in GeNor: SuSiE-RSS, COJO runs, SMR/HEIDI runs, QTL API lookups, MR-PRESSO, MVMR,
 partitioned LDSC, LAVA, MiXeR, PRS weights. See the [roadmap](docs/roadmap.md).

@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from genor.errors import Warnings
+from genor.errors import GenorError, Warnings
 from genor.guards import MHC
 
 COMPLEMENT = {"A": "T", "T": "A", "C": "G", "G": "C"}
@@ -52,7 +52,8 @@ def mhc_mask(df: pd.DataFrame, build: str | None) -> pd.Series:
 
 
 def run_qc(df: pd.DataFrame, build: str | None, *, maf: float = 0.01, info: float = 0.8,
-           drop_mhc: bool = False, w: Warnings | None = None) -> tuple[pd.DataFrame, dict[str, Any], Warnings]:
+           drop_mhc: bool = False, allow_large_loss: bool = False,
+           w: Warnings | None = None) -> tuple[pd.DataFrame, dict[str, Any], Warnings]:
     w = w if w is not None else Warnings()
     report: dict[str, Any] = {"n_input": int(len(df)), "removed": {}, "flags": {}}
     keep = pd.Series(True, index=df.index)
@@ -132,6 +133,7 @@ def run_qc(df: pd.DataFrame, build: str | None, *, maf: float = 0.01, info: floa
     if report["n_input"] and removed / report["n_input"] > 0.3:
         w.add("qc_removed_many", f"QC removed {removed / report['n_input']:.0%} of variants; check "
               "column mapping and frequency/INFO scales.", "serious", removed=removed)
+    _check_loss(report, w, allow_large_loss)
     if lam > 1.3:
         w.add("inflation_high", f"lambda_GC = {lam:.2f}. High for most GWAS; can reflect "
               "polygenicity in large samples. LDSC intercept separates the two.", "warning")
@@ -145,3 +147,25 @@ def run_qc(df: pd.DataFrame, build: str | None, *, maf: float = 0.01, info: floa
         w.add("mhc_present", f"{report['flags']['mhc']} variants in the MHC (chr6:25-34 Mb). "
               "LDSC weights exclude it; consider excluding it from MR instruments.", "info")
     return d.reset_index(drop=True), report, w
+
+
+def _check_loss(report: dict[str, Any], w: Warnings, allow: bool) -> None:
+    """Serious warning when over half of the variants are gone; error at 90% unless allowed."""
+    n_in, n_out = report["n_input"], report["n_output"]
+    frac = (n_in - n_out) / n_in if n_in else 1.0
+    if frac <= 0.5:
+        return
+    reasons = sorted(((k, v) for k, v in report["removed"].items() if v), key=lambda kv: -kv[1])
+    text = ", ".join(f"{k}: {v}" for k, v in reasons) or "none counted"
+    report["large_loss"] = True
+    if frac >= 0.9 and not allow:
+        top = reasons[0][0] if reasons else "unknown"
+        raise GenorError(
+            f"QC removed {frac:.1%} of {n_in} variants ({n_out} left). Reasons, largest first: {text}.",
+            code="qc_most_variants_lost",
+            hint=f"The largest reason is '{top}'. Check the column mapping (--col canonical=FILECOLUMN), "
+                 "the genome build, and whether frequency/INFO are on the expected scale; relax --maf / "
+                 "--info if they are the cause. Pass --allow-large-loss only if you have checked.",
+            removed=report["removed"])
+    w.add("qc_large_loss", f"QC removed {frac:.1%} of {n_in} variants ({n_out} left). Reasons, largest "
+          f"first: {text}.", "serious", removed=report["removed"])

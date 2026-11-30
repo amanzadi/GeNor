@@ -28,6 +28,9 @@ from genor.sumstats.qc import is_palindromic, is_snv
 
 DEFAULT_REF = "ldsc-ldscores-eur"
 DEFAULT_W = "ldsc-weights-eur"
+# GWAS ancestry -> (LD scores, regression weights) and the `genor setup` component that installs them.
+# An ancestry missing here has no LD scores in GeNor: refuse, never fall back to EUR.
+REFS = {"EUR": (DEFAULT_REF, DEFAULT_W, "ldsc"), "EAS": ("ldsc-ldscores-eas", "ldsc-weights-eas", "ldsc-eas")}
 
 
 @dataclass
@@ -39,14 +42,14 @@ class LDRef:
     build: str
 
 
-def _read_prefix(prefix: str, col: str) -> pd.DataFrame:
+def _read_prefix(prefix: str, col: str, src: str = "L2") -> pd.DataFrame:
     parts = []
     for c in range(1, 23):
         f = Path(f"{prefix}{c}.l2.ldscore.gz")
         if not f.exists():
             raise GenorError(f"Missing LD score file {f}", code="refdata_corrupt")
-        d = pd.read_csv(f, sep="\t", usecols=["CHR", "SNP", "BP", "L2"])
-        parts.append(d.rename(columns={"L2": col}))
+        d = pd.read_csv(f, sep="\t", usecols=["CHR", "SNP", "BP", src])
+        parts.append(d.rename(columns={src: col}))
     return pd.concat(parts, ignore_index=True)
 
 
@@ -61,11 +64,24 @@ def _read_m(prefix: str) -> float:
     return total
 
 
+def refs_for(ancestry: str | None) -> tuple[str, str]:
+    """The LD scores and weights matching the GWAS ancestry, or an actionable refusal."""
+    if ancestry in REFS:
+        return REFS[ancestry][:2]
+    if ancestry in (None, "UNKNOWN", "multi"):
+        check_ancestry(ancestry, "EUR", "the default LD score reference (1000G EUR)")  # asks the user
+    have = ", ".join(f"{a} (genor setup {c})" for a, (_, _, c) in REFS.items())
+    raise GenorError(f"GeNor has no LD scores for {ancestry}-ancestry GWAS.", code="no_ldscores_for_ancestry",
+                     hint=f"LD scores must come from the GWAS population. Available: {have}. Do not substitute "
+                          "another ancestry; pass --ref/--w only with LD scores the user supplies for this population.")
+
+
 def load_reference(ref: str = DEFAULT_REF, w: str = DEFAULT_W) -> LDRef:
     rp, wp = refdata.ldscore_prefix(ref), refdata.ldscore_prefix(w)
-    ref_ld = _read_prefix(rp, "L2")
-    w_ld = _read_prefix(wp, "w")[["SNP", "w"]]
     e = refdata.entry(ref)
+    # baseline-model archives carry the all-SNP LD score as their `baseL2` column
+    ref_ld = _read_prefix(rp, "L2", e.get("column", "L2"))
+    w_ld = _read_prefix(wp, "w")[["SNP", "w"]]
     return LDRef(ref_ld, w_ld, _read_m(rp), e["ancestry"], e["build"])
 
 

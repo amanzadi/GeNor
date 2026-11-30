@@ -36,11 +36,12 @@ mcp = FastMCP("genor", instructions=INSTRUCTIONS, version=__version__)
 METHODS: dict[str, tuple[list[str], list[str], str]] = {
     "sumstats.load": (["sumstats", "load"], ["file"],
                       "params: file, trait, out, build, ancestry, n, n_cases, n_controls, "
-                      "population_prevalence, effect_type, columns{canonical:filecol}, maf, info, drop_mhc"),
+                      "population_prevalence, effect_type, columns{canonical:filecol}, maf, info, drop_mhc, "
+                      "allow_large_loss (default false: QC losing >=90% of variants is an error)"),
     "sumstats.liftover": (["sumstats", "liftover"], ["trait"], "params: trait, to (GRCh37|GRCh38), out"),
     "meta": (["meta", "run"], ["traits"], "params: traits[list of trait dirs], scheme (ivw|samplesize), name, out"),
     "ldsc.h2": (["ldsc", "h2"], ["trait"], "params: trait, pop_prev, intercept, ref, w, out"),
-    "ldsc.rg": (["ldsc", "rg"], ["trait1", "trait2"], "params: trait1, trait2, pop_prev1, pop_prev2, out"),
+    "ldsc.rg": (["ldsc", "rg"], ["trait1", "trait2"], "params: trait1, trait2, pop_prev1, pop_prev2, ref, w, out"),
     "clump": (["clump", "run"], ["trait"], "params: trait, mode (plink|distance), preset (loci|mr), p1, r2, kb, panel, out"),
     "mr": (["mr", "run"], [], "params: exposure, outcome, p_threshold, clump_mode (plink|distance), panel, "
            "instruments, exclude_mhc, overlap (none|partial|substantial|unknown), nboot, seed, out"),
@@ -50,6 +51,8 @@ METHODS: dict[str, tuple[list[str], list[str], str]] = {
     "coloc.abf": (["coloc", "abf"], ["trait1", "trait2"], "params: trait1, trait2, region or lead, window_kb, p1, p2, p12, out"),
     "magma.gene": (["magma", "gene"], ["trait"], "params: trait, gene_loc, ref_bfile, up_kb, down_kb, out"),
     "magma.sets": (["magma", "sets"], ["genes_raw"], "params: genes_raw, set_annot or covar, out"),
+    "genes": (["genes", "run"], [], "params: loci (clump run dir) or gene[list of symbols] or genes_file, build, "
+              "top, window_kb, required_score, sources (comma-separated), background (file), out"),
 }
 
 
@@ -120,6 +123,24 @@ def doctor() -> dict[str, Any]:
 
 
 @mcp.tool
+def setup(components: list[str] | None = None, confirmed_by_user: bool = False,
+          wait_seconds: float = 40) -> dict[str, Any]:
+    """Choose what to install: ldsc, ldsc-eas, liftover, clump-eur, clump-eas, clump-afr, clump-amr,
+    clump-sas, genes, pleio, magma. No components:
+    every component with its licences, download and disk sizes; show these to the user and ask which
+    they want. With components: the de-duplicated total for that choice. Installs only with
+    confirmed_by_user=true, after the user has agreed to the licences and the size."""
+    from genor.bundles import setup as s
+
+    try:
+        if confirmed_by_user and components:
+            return _submit(["setup", *components, "--yes"], wait_seconds)
+        return s(components)
+    except GenorError as e:
+        return _err(e)
+
+
+@mcp.tool
 def get_guidance(topic: str | None = None) -> dict[str, Any]:
     """GeNor skill text for clients without skills support. topic: 'genor' (start here), a workflow such as
     'mendelian-randomisation', or '<skill>/references/<file>.md'. No topic lists all topics."""
@@ -157,13 +178,14 @@ def sumstats_load(file: str, trait: str, out: str | None = None, build: str | No
                   n_controls: float | None = None, population_prevalence: float | None = None,
                   effect_type: str | None = None, columns: dict[str, str] | None = None,
                   maf: float = 0.01, info: float = 0.8, drop_mhc: bool = False,
-                  wait_seconds: float = 40) -> dict[str, Any]:
+                  allow_large_loss: bool = False, wait_seconds: float = 40) -> dict[str, Any]:
     """Load a user's summary statistics file: detect columns, standardise, infer build, QC, plots.
     Returns the trait directory (pass it to other tools). Do not guess ancestry or N: ask the user."""
     params = {"file": file, "trait": trait, "out": out or f"genor_runs/{trait}", "build": build,
               "ancestry": ancestry, "n": n, "n_cases": n_cases, "n_controls": n_controls,
               "population_prevalence": population_prevalence, "effect_type": effect_type,
-              "columns": columns, "maf": maf, "info": info, "drop_mhc": drop_mhc}
+              "columns": columns, "maf": maf, "info": info, "drop_mhc": drop_mhc,
+              "allow_large_loss": allow_large_loss}
     try:
         return _submit(to_args("sumstats.load", params), wait_seconds)
     except GenorError as e:
@@ -173,7 +195,7 @@ def sumstats_load(file: str, trait: str, out: str | None = None, build: str | No
 @mcp.tool
 def run_analysis(method: str, params: dict[str, Any], wait_seconds: float = 40) -> dict[str, Any]:
     """Run an analysis as a background job. method is one of:
-    sumstats.load, sumstats.liftover, meta, ldsc.h2, ldsc.rg, clump, mr, pleio, finemap.abf, coloc.abf, magma.gene, magma.sets.
+    sumstats.load, sumstats.liftover, meta, ldsc.h2, ldsc.rg, clump, mr, pleio, finemap.abf, coloc.abf, magma.gene, magma.sets, genes.
     params use the CLI option names with underscores (see list_methods). Returns the result if done within
     wait_seconds, else a job_id to poll."""
     try:

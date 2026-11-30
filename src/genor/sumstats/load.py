@@ -28,7 +28,7 @@ from scipy import stats
 
 from genor.errors import GenorError, NeedsUserDecision, Warnings
 from genor.guards import norm_ancestry, norm_build, open_text, refuse_individual_level
-from genor.sumstats.columns import detect, normalise
+from genor.sumstats.columns import build_from_headers, detect, normalise
 
 STANDARD = ["variant_id", "chromosome", "base_pair_location", "effect_allele", "other_allele",
             "beta", "standard_error", "p_value", "z", "n", "effect_allele_frequency", "info",
@@ -341,20 +341,33 @@ def load(path: Path, trait: str, out_dir: Path, *, build: str | None = None,
     df, mapping, etype = standardise(raw, columns, w, n=n, n_cases=n_cases,
                                      n_controls=n_controls, effect_type=effect_type)
 
+    for c, canon in (("chromosome", "base_pair_location"), ("base_pair_location", "chromosome")):
+        if c not in df and canon in df:
+            w.add("position_column_missing", f"No {c.replace('_', ' ')} column was detected, so "
+                  "position-based steps (build inference, clumping, Manhattan) are unavailable. "
+                  f"File columns: {', '.join(map(str, raw.columns))}.", "serious",
+                  hint="Map it with --col chromosome=FILECOL / --col base_pair_location=FILECOL.")
+
     meta = TraitMeta(trait=trait, source=str(path.resolve()), columns=mapping, effect_type=etype,
                      ancestry=norm_ancestry(ancestry), population_prevalence=population_prevalence)
     b = norm_build(build)
     inferred, evidence = infer_build(df)
+    hint = build_from_headers(mapping)  # e.g. a Position_hg19 header
     if b is None:
-        b = inferred
+        b = inferred or hint
         meta.build_inferred = b is not None
         if b is None:
             w.add("build_unknown", "Genome build could not be inferred from positions.", "serious",
                   **evidence)
-        else:
+        elif inferred:
             w.add("build_inferred", f"Genome build inferred as {b}.", "info", **evidence)
+        else:
+            w.add("build_from_header", f"Genome build taken from a column name ({b}); positions "
+                  "could not confirm it.", "warning", **evidence)
     elif inferred and inferred != b:
         w.add("build_conflict", f"You said {b} but positions match {inferred}.", "serious", **evidence)
+    if hint and b and hint != b:
+        w.add("build_conflict", f"A column name says {hint} but the build used is {b}.", "serious", **evidence)
     meta.build = b
 
     if "n" in df and df["n"].notna().any():

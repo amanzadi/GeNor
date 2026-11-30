@@ -43,6 +43,7 @@ pleio_app = typer.Typer(help="condFDR / conjFDR with pleioFDR (Python port).", n
 finemap_app = typer.Typer(help="Fine-mapping (ABF, single causal variant).", no_args_is_help=True)
 coloc_app = typer.Typer(help="Colocalisation (coloc ABF).", no_args_is_help=True)
 magma_app = typer.Typer(help="MAGMA gene / gene-set / gene-property analysis (user-installed MAGMA).", no_args_is_help=True)
+genes_app = typer.Typer(help="Loci to genes, then STRING network, g:Profiler enrichment and GTEx expression.", no_args_is_help=True)
 lookup_app = typer.Typer(help="Open Targets, Ensembl, STRING and g:Profiler lookups.", no_args_is_help=True)
 report_app = typer.Typer(help="Build reports from run directories.", no_args_is_help=True)
 refdata_app = typer.Typer(help="Reference data (LD scores, LD panels, chain files).", no_args_is_help=True)
@@ -52,7 +53,7 @@ skills_app = typer.Typer(help="Agent skills: list, show, install for Claude/Code
 
 for sub, name in [(sumstats_app, "sumstats"), (meta_app, "meta"), (ldsc_app, "ldsc"),
                   (clump_app, "clump"), (mr_app, "mr"), (pleio_app, "pleio"),
-                  (finemap_app, "finemap"), (coloc_app, "coloc"), (magma_app, "magma"),
+                  (finemap_app, "finemap"), (coloc_app, "coloc"), (magma_app, "magma"), (genes_app, "genes"),
                   (lookup_app, "lookup"), (report_app, "report"), (refdata_app, "refdata"),
                   (backend_app, "backend"), (job_app, "job"), (skills_app, "skills")]:
     app.add_typer(sub, name=name)
@@ -135,6 +136,17 @@ def doctor() -> None:
 
 
 @app.command()
+def setup(components: Annotated[list[str] | None, typer.Argument(
+              help="ldsc, ldsc-eas, liftover, clump-eur, clump-eas, clump-afr, clump-amr, clump-sas, genes, pleio, magma")] = None,
+          yes: Annotated[bool, typer.Option("--yes", "-y", help="Install the chosen components")] = False) -> None:
+    """Choose what to install. No arguments: every component with licences and sizes. With components:
+    the de-duplicated download and disk total for that choice; add --yes to install."""
+    from genor.bundles import setup as s
+
+    emit(s(components, yes))
+
+
+@app.command()
 def version() -> None:
     """Print the GeNor version."""
     emit({"genor": __version__})
@@ -191,6 +203,8 @@ def sumstats_load(
     maf: Annotated[float, typer.Option(help="Minimum MAF.")] = 0.01,
     info: Annotated[float, typer.Option(help="Minimum imputation INFO.")] = 0.8,
     drop_mhc: Annotated[bool, typer.Option(help="Remove chr6:25-34 Mb (default: keep and flag).")] = False,
+    allow_large_loss: Annotated[bool, typer.Option(help="Continue (with a serious warning) when QC "
+                                                    "removes 90% or more of the variants.")] = False,
     plots: Annotated[bool, typer.Option(help="Write Manhattan and QQ plots.")] = True,
 ) -> None:
     """Parse a summary statistics file (any common format, GWAS-VCF), standardise, QC, plot."""
@@ -199,7 +213,7 @@ def sumstats_load(
     emit(f(file, trait, _out(out, trait), build=build, ancestry=ancestry, n=n, n_cases=n_cases,
            n_controls=n_controls, population_prevalence=population_prevalence,
            effect_type=effect_type, columns=_kv(col), maf=maf, info=info, drop_mhc=drop_mhc,
-           plots=plots))
+           allow_large_loss=allow_large_loss, plots=plots))
 
 
 @sumstats_app.command("liftover")
@@ -228,8 +242,8 @@ def meta_run(traits: list[Path], out: Out = None,
 
 @ldsc_app.command("h2")
 def ldsc_h2(trait: Path, out: Out = None,
-            ref: Annotated[str, typer.Option(help="refdata name of LD scores")] = "ldsc-ldscores-eur",
-            w: Annotated[str, typer.Option(help="refdata name of regression weights")] = "ldsc-weights-eur",
+            ref: Annotated[str | None, typer.Option(help="refdata name of LD scores (default: by trait ancestry)")] = None,
+            w: Annotated[str | None, typer.Option(help="refdata name of regression weights (default: by trait ancestry)")] = None,
             pop_prev: Annotated[float | None, typer.Option(help="Population prevalence (binary traits).")] = None,
             intercept: Annotated[float | None, typer.Option(help="Constrain the intercept.")] = None) -> None:
     """SNP heritability with LD score regression."""
@@ -240,8 +254,8 @@ def ldsc_h2(trait: Path, out: Out = None,
 
 @ldsc_app.command("rg")
 def ldsc_rg(trait1: Path, trait2: Path, out: Out = None,
-            ref: Annotated[str, typer.Option()] = "ldsc-ldscores-eur",
-            w: Annotated[str, typer.Option()] = "ldsc-weights-eur",
+            ref: Annotated[str | None, typer.Option(help="refdata name of LD scores (default: by trait1 ancestry)")] = None,
+            w: Annotated[str | None, typer.Option(help="refdata name of regression weights (default: by trait1 ancestry)")] = None,
             pop_prev1: Annotated[float | None, typer.Option(help="Population prevalence of trait1 (binary)")] = None,
             pop_prev2: Annotated[float | None, typer.Option(help="Population prevalence of trait2 (binary)")] = None) -> None:
     """Genetic correlation between two traits with LD score regression."""
@@ -370,6 +384,29 @@ def magma_sets(genes_raw: Path, out: Out = None,
     from genor.commands import magma_sets as f
 
     emit(f(genes_raw, _out(out, "magma_sets"), set_annot=set_annot, covar=covar))
+
+
+# ---------------------------------------------------------------- genes
+
+
+@genes_app.command("run")
+def genes_run(out: Out = None,
+              loci: Annotated[Path | None, typer.Option(help="Run directory of genor clump run (or its index_variants.tsv)")] = None,
+              gene: Annotated[list[str] | None, typer.Option(help="Gene symbol, repeatable (instead of --loci)")] = None,
+              genes_file: Annotated[Path | None, typer.Option(help="File with gene symbols, one per line (instead of --loci)")] = None,
+              build: Annotated[str | None, typer.Option(help="GRCh37 | GRCh38 (default: the clumped trait's build)")] = None,
+              top: Annotated[int, typer.Option(help="Map at most this many loci, smallest p first")] = 50,
+              window_kb: Annotated[int, typer.Option(help="Search window around each index variant")] = 500,
+              required_score: Annotated[int, typer.Option(help="STRING confidence cut-off (0-1000)")] = 700,
+              sources: Annotated[str | None, typer.Option(help="g:Profiler sources, comma-separated, e.g. GO:BP,REAC")] = None,
+              background: Annotated[Path | None, typer.Option(help="File with background genes, one per line")] = None) -> None:
+    """Nearest protein-coding gene per locus (Ensembl), STRING network, g:Profiler enrichment and,
+    if installed, GTEx tissue expression. The report shows these as interactive tabs."""
+    from genor.commands import genes_run as f
+
+    emit(f(_out(out, "genes"), loci=loci, gene=gene, genes_file=genes_file, build=build, top=top,
+           window_kb=window_kb, required_score=required_score,
+           sources=sources.split(",") if sources else None, background=background))
 
 
 # ---------------------------------------------------------------- lookups

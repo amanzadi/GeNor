@@ -16,13 +16,16 @@ description: SNP heritability (h2) and genetic correlation (rg) with LD score re
 
 - Genome-wide traits loaded with `genor sumstats load` (not hit lists), with N. For binary traits,
   case and control counts and the population prevalence.
-- Same ancestry as the LD scores. GeNor's registry has **EUR only** (1000G Phase 3, GRCh37,
-  HapMap3 SNPs). Matching is by rsID when more than half the IDs are rsIDs; otherwise positions
-  must be GRCh37.
-- Reference data (about 25 MB in total; tell the user before fetching):
+- Same ancestry as the LD scores. GeNor picks them from the trait's recorded `--ancestry`:
+  **EUR** (`genor setup ldsc`, 25 MB) or **EAS** (`genor setup ldsc-eas`, 278 MB download: the
+  all-SNP `baseL2` column of the 1000G EAS S-LDSC baseline v1.2 archive plus EAS HapMap3 weights).
+  Both are 1000G Phase 3, GRCh37, HapMap3 SNPs. There are **no AFR, AMR, SAS or other LD scores**
+  in GeNor (`no_ldscores_for_ancestry`). Matching is by rsID when more than half the IDs are
+  rsIDs; otherwise positions must be GRCh37.
+- Reference data (tell the user the size before fetching):
 
 ```bash
-genor refdata fetch ldsc-ldscores-eur ldsc-weights-eur      # MCP: refdata_fetch(name) per dataset
+genor setup ldsc --yes          # EUR; ldsc-eas for EAS. MCP: setup(["ldsc"], confirmed_by_user=true)
 ```
 
 ## Steps
@@ -38,7 +41,8 @@ MCP: `run_analysis("ldsc.h2", {"trait": ..., "pop_prev": 0.15, "out": ...})`,
 `ldsc rg` estimates both h2 values too, so a separate `h2` run is optional when you need both.
 
 Options: `--intercept 1` constrains the h2 intercept (only when the user has reason to; see
-below). `--ref` / `--w` take other refdata names, but only the EUR sets exist today.
+below). `--ref` / `--w` override the ancestry-based choice with other refdata names; the
+ancestry check still applies.
 
 ## Defaults and why
 
@@ -61,8 +65,10 @@ rg: Bulik-Sullivan et al. 2015, Nat Genet 47:1236):
   fraction. If unsure, report the observed-scale h2 and liability h2 under the user's stated range of K.
 - **Ask the user** before constraining the intercept (`--intercept 1`). It narrows SEs only if
   there is truly no confounding and no sample overlap; it is wrong for GC-corrected files.
-- **Ask the user** what to do for non-EUR GWAS: GeNor has no non-EUR LD scores yet, and a
-  different-ancestry panel gives biased estimates. Stop rather than substitute.
+- **Ask the user** what to do for AFR, AMR, SAS, MID or other GWAS: GeNor has no LD scores for
+  them, and a different-ancestry reference gives biased estimates. Stop rather than substitute.
+  LDSC also assumes a homogeneous population; in recently admixed samples (many AFR and AMR
+  cohorts) its estimates are unreliable even with matched LD scores.
 - For rg between different ancestries GeNor warns (`rg_cross_ancestry`); a cross-ancestry method
   such as Popcorn is needed and is not in GeNor yet.
 
@@ -95,9 +101,10 @@ Interpretation (detail in [references/ldsc-interpretation.md](references/ldsc-in
 
 | Code | Meaning | Fix |
 |---|---|---|
-| `refdata_missing` | LD scores / weights not downloaded | Tell the user (about 13 MB each), then `genor refdata fetch ...`. |
+| `refdata_missing` | LD scores / weights not downloaded | Tell the user the size, then `genor setup ldsc` (EUR) or `ldsc-eas`. |
 | `needs_user_decision` (exit 3) | ancestry unknown or `multi` | Ask; reload with `--ancestry`, or accept EUR for a mostly-EUR multi-ancestry GWAS. |
-| `ancestry_mismatch` | GWAS ancestry is not EUR | No matching LD scores in GeNor; stop and say so. |
+| `no_ldscores_for_ancestry` | GeNor has no LD scores for the trait's ancestry (only EUR, EAS) | Stop and say so; do not substitute EUR. |
+| `ancestry_mismatch` | `--ref` given for another ancestry | Use the matching set or drop `--ref`/`--w`. |
 | `n_missing` | trait has no N | Reload with `--n` or `--n-cases/--n-controls`. |
 | `cannot_match_ldscores` | no rsIDs and positions not GRCh37 | Lift over to GRCh37, or load a file with rsIDs. |
 | `ldsc_too_few_shared` | < 1,000 SNPs shared between traits in rg | Check that both are genome-wide and use rsIDs. |

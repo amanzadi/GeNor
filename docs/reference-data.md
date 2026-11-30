@@ -4,18 +4,61 @@ Nothing is downloaded without a command. Methods that need missing data stop wit
 `refdata_missing` (or `backend_missing`) and the exact command to run; downloads over 100 MB need
 `--yes`, so an agent has to ask you first. `genor doctor` shows what each missing piece blocks.
 
+## Choosing what to install (`genor setup`)
+
+```bash
+genor setup                      # every component: what it enables, licences, download and disk size
+genor setup ldsc clump-eur       # the total for that choice (shared items are counted once)
+genor setup ldsc clump-eur --yes # install
+```
+
+| Component | Contains | Download | On disk |
+|---|---|---|---|
+| `ldsc` | `ldsc-ldscores-eur`, `ldsc-weights-eur` | 25 MB | 25 MB |
+| `ldsc-eas` | `ldsc-ldscores-eas`, `ldsc-weights-eas` | 278 MB | 281 MB |
+| `liftover` | both UCSC chain files | 1.4 MB | 1.4 MB |
+| `clump-eur` | `plink2`, `g1000-eur` | 277 MB | 1.5 GB |
+| `clump-eas` | `plink2`, `g1000-eas` | 310 MB | 1.7 GB |
+| `clump-afr`, `clump-amr`, `clump-sas` | `plink2`, `g1000-ieu` (one archive for all three) | 1.5 GB | 7.3 GB |
+| `genes` | `gtex-v8-median-tpm`, `hpa-single-cell-type` | 15 MB | 77 MB |
+| `pleio` | `pleiofdr-template`, `pleiofdr-ref-eur` (+ the pleioFDR Python package, installed by you) | 2.5 GB | 2.5 GB |
+| `magma` | nothing GeNor may download: you install MAGMA and register it | - | - |
+
+Sizes are binary units as GeNor prints them (1 MB = 1024 × 1024 bytes), macOS arm64 build of PLINK 2.
+The 1000 Genomes panels are compressed archives that unpack to about five times their download
+size; you need only the panel that matches your GWAS ancestry. Nothing is stored twice: PLINK 2
+and each panel exist once, whichever components use them. The pleioFDR reference is a different
+representation of 1000 Genomes EUR LD (a precomputed matrix on 9.5 million variants) that pleioFDR
+requires in that form, so it cannot be shared with the PLINK panel.
+
+European reference data is the default: `genor setup` lists the European and ancestry-neutral
+components first and then asks separately which other ancestries you want. Analyses pick the panel
+or LD scores from each trait's recorded `--ancestry` and refuse when none matches
+(`no_ld_panel_for_ancestry`, `no_ldscores_for_ancestry`); they never fall back to EUR. AFR, AMR and
+SAS clumping use the MRC IEU `1kg.v3` archive, which holds whole-genome PLINK files for all five
+1000 Genomes super-populations (MAF > 0.01 per population, SNPs only, autosomes), so installing it
+for one of them installs all. LD scores exist for EUR and EAS only; GeNor has none for AFR, AMR,
+SAS or other ancestries.
+
 ## Reference datasets (`genor refdata list | fetch | remove`)
 
-| Name | Size | Build | Ancestry | Used by | Source / licence |
+| Name | Download | Build | Ancestry | Used by | Source / licence |
 |---|---|---|---|---|---|
 | `ldsc-ldscores-eur` | 13 MB | GRCh37 | EUR | LDSC h2/rg | Zenodo 10515792, CC BY 4.0 |
 | `ldsc-weights-eur` | 12 MB | GRCh37 | EUR | LDSC h2/rg | Zenodo 10515792, CC BY 4.0 |
-| `g1000-eur` | 288 MB | GRCh37 | EUR | clumping | Zenodo 10515792 (1000 Genomes, open) |
-| `g1000-eas` | 323 MB | GRCh37 | EAS | clumping | Zenodo 10515792 (1000 Genomes, open) |
+| `g1000-eur` | 288 MB (1.6 GB on disk) | GRCh37 | EUR | clumping | Zenodo 10515792 (1000 Genomes, open) |
+| `g1000-eas` | 323 MB (1.8 GB on disk) | GRCh37 | EAS | clumping | Zenodo 10515792 (1000 Genomes, open) |
+| `ldsc-ldscores-eas` | 280 MB | GRCh37 | EAS | LDSC h2/rg (`baseL2` column of the S-LDSC baseline v1.2 EAS archive) | Zenodo 10515792, CC BY 4.0 |
+| `ldsc-weights-eas` | 11 MB | GRCh37 | EAS | LDSC h2/rg | Zenodo 10515792, CC BY 4.0 |
+| `g1000-ieu` | 1.57 GB (7.9 GB on disk) | GRCh37 | AFR, AMR, EAS, EUR, SAS | clumping (AFR, AMR, SAS) | MRC IEU `1kg.v3` (1000 Genomes, open; no licence stated by IEU) |
 | `chain-hg19-to-hg38` | 0.2 MB | — | — | liftover | UCSC |
 | `chain-hg38-to-hg19` | 1.2 MB | — | — | liftover | UCSC |
 | `pleiofdr-template` | 262 MB | GRCh37 | EUR | condFDR/conjFDR | precimed |
 | `pleiofdr-ref-eur` | 2.4 GB | GRCh37 | EUR | condFDR/conjFDR | precimed |
+| `gtex-v8-median-tpm` | 7 MB | - | - | `genor genes run` (tissue expression) | GTEx Portal, open access |
+| `hpa-single-cell-type` | 8.5 MB (74 MB on disk) | - | - | `genor genes run` (cell-type expression) | Human Protein Atlas v23, CC BY-SA 3.0 |
+
+This table uses decimal units (1 MB = 1,000,000 bytes).
 
 Every entry has a pinned SHA-256 in `src/genor/refdata/registry.toml`; downloads that do not
 match are rejected. The pleioFDR files have no published checksum, so their pins are the hashes

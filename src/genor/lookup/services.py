@@ -161,6 +161,7 @@ def gprofiler(genes: list[str], background: list[str] | None = None,
     res = [{"source": r["source"], "term_id": r["native"], "name": r["name"],
             "p_value": r["p_value"], "term_size": r["term_size"],
             "intersection_size": r["intersection_size"]} for r in out.get("result", [])]
+    res.sort(key=lambda r: r["p_value"])  # the 100 kept are the most significant
     meta = out.get("meta", {})
     return {"n_terms": len(res), "terms": res[:100],
             "gprofiler_version": meta.get("version"),

@@ -1,6 +1,35 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.1 (unreleased)
+
+- `genor setup`: choose what to install, with licences, download and on-disk sizes; shared items
+  counted once; installs only with `--yes`; refuses when the disk is too small. European reference
+  data is the default; other ancestries are listed and installed only on request. The registries
+  now record on-disk size (the 1000 Genomes panels unpack to 1.5 to 1.7 GB). `doctor` no longer
+  lists COJO and SMR, which have no command yet, as blocked analyses.
+- More ancestries: LD clumping (and LD-clumped MR instruments) for AFR, AMR and SAS from the MRC IEU
+  1000 Genomes reference (`g1000-ieu`), and LDSC h2/rg for EAS. Panels and LD scores follow the
+  trait's recorded ancestry; nothing falls back to EUR (`no_ld_panel_for_ancestry`,
+  `no_ldscores_for_ancestry`).
+- `genor genes run`: nearest protein-coding gene per locus, STRING network, g:Profiler enrichment,
+  GTEx v8 tissue expression and Human Protein Atlas single-cell-type expression in one run
+  directory. g:Profiler terms are now sorted by p-value.
+- HTML report rebuilt: one self-contained file with the GeNor banner and favicon, light theme by
+  default and a dark theme, tabs (overview, methods, results, genes, interactive network, pathways,
+  tissues and cells, caveats, files, references), sortable tables with CSV download, figure
+  downloads, links to Ensembl, dbSNP, QuickGO, Reactome, KEGG, STRING, GTEx, the Human Protein Atlas
+  and DOIs, and Save as PDF. File names instead of full paths, also in the STROBE-MR checklist.
+- Input safeguards: column names with a build suffix (`Position_hg19`, `BP_GRCh37`) are recognised
+  (`build_from_header`); a missing chromosome or position column is flagged
+  (`position_column_missing`); losing more than half of the variants in QC is a serious warning with
+  a question for the user (`qc_large_loss`) and losing 90% or more stops the run
+  (`qc_most_variants_lost`, override `--allow-large-loss`). Manhattan labels are centred and read
+  X, Y, XY, MT.
+- Citations: DOIs added throughout; GWAS-SSF title corrected.
+- The Claude Code plugin launcher no longer serves a stale cached build after the sources change
+  (`[tool.uv] cache-keys`).
+
+## 0.1.0
 
 First usable release (plan milestones 1–3 plus agent surfaces).
 

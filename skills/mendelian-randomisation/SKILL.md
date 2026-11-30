@@ -25,7 +25,7 @@ only under three instrumental-variable (IV) assumptions:
 
 ```bash
 genor backend install plink2                  # MCP: backend_install("plink2")
-genor refdata fetch g1000-eur --yes           # 275 MB: ask the user first. g1000-eas for EAS.
+genor setup clump-eur --yes                   # 275 MB: ask the user first. clump-eas, clump-afr, clump-amr, clump-sas for others.
 ```
 
   The panels are GRCh37 and matched by rsID: the exposure must be on GRCh37 and have rsIDs.
@@ -82,7 +82,8 @@ Estimator details, formulas and assumptions: [references/estimators-and-diagnost
 - **Ask the user** before using `--clump-mode distance` when the LD panel is unavailable or the
   ancestry has no panel. Distance pruning ignores LD, so instruments may be correlated and SEs too
   small (`distance_clumping`, serious). Label results as approximate.
-- **Ask the user** before downloading the 1000G panel (275-308 MB).
+- **Ask the user** before downloading the 1000G panel (EUR/EAS 275-308 MB; AFR, AMR and SAS share
+  one 1.5 GB archive, 7.3 GB on disk). The panel is chosen from the exposure's recorded ancestry.
 - **Ask the user** whether to exclude the MHC (`--exclude-mhc`) when instruments fall in it
   (`mhc_present` at load).
 - **Ask the user** before using user-supplied instruments (`--instruments`): GeNor does not
@@ -128,12 +129,13 @@ How to read a result set:
 |---|---|---|
 | `mr_needs_beta_se` | exposure or outcome has no beta/SE (Z/P-only or sample-size meta) | Reload from a file with beta and SE; Z-only traits cannot be MR inputs. |
 | `mr_no_instruments` | no exposure SNP below the threshold | **Ask the user** about relaxing; or the exposure GWAS is underpowered. |
-| `refdata_missing` | 1000G panel not downloaded | Ask; `genor refdata fetch g1000-eur --yes`. |
+| `refdata_missing` | 1000G panel not downloaded | Ask; `genor setup clump-<ancestry> --yes` (named in the error). |
 | `confirm_download` | fetch without `--yes` for a > 100 MB dataset | Ask; rerun with `--yes` (MCP `confirmed_by_user=true`). |
 | `backend_missing` | PLINK 2 not installed | `genor backend install plink2`. |
 | `build_mismatch` | exposure not GRCh37 for the panel | `genor sumstats liftover <exposure> --to GRCh37`. |
 | `needs_user_decision` (exit 3) | exposure ancestry or build unknown, or multi-ancestry | Ask; reload with `--ancestry` / `--build`. |
-| `ancestry_mismatch` | no panel for this ancestry | Ask about `--clump-mode distance` or stop. |
+| `no_ld_panel_for_ancestry` | no panel for this ancestry (only EUR, EAS, AFR, AMR, SAS) | Ask about `--clump-mode distance` or stop. |
+| `ancestry_mismatch` | `--panel` of another ancestry | Drop `--panel`, or use the matching one. |
 | `clump_needs_rsid` | exposure has no rsIDs | Use `--clump-mode distance` (ask) or a file with rsIDs. |
 | `cannot_match_variants` | no shared rsIDs or positions with the outcome | Check builds and IDs of both traits. |
 | `backend_failed` | PLINK 2 exited non-zero | Read `error.hint` and the log path in `error.details`. |

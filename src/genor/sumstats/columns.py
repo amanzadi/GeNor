@@ -18,7 +18,7 @@ ALIASES: dict[str, list[str]] = {
     "chromosome": ["chromosome", "chr", "chrom", "chrname", "hg19chrc", "chromosomenumber",
                    "hm_chrom", "chrid"],
     "base_pair_location": ["basepairlocation", "bp", "pos", "position", "bphg19", "bpos", "genpos",
-                           "hm_pos", "posb37", "posb38", "basepair"],
+                           "hm_pos", "posb37", "posb38", "basepair", "basepairposition"],
     "effect_allele": ["effectallele", "a1", "ea", "allele1", "testedallele", "codedallele",
                       "incallele", "riskallele", "alt", "altallele", "hm_effect_allele",
                       "alleleb", "effectalleles"],
@@ -28,7 +28,7 @@ ALIASES: dict[str, list[str]] = {
     "beta": ["beta", "b", "effect", "effects", "logor", "logodds", "betasnp", "est", "hm_beta",
              "effectsize", "allelicbeta"],
     "odds_ratio": ["oddsratio", "or", "hm_odds_ratio"],
-    "standard_error": ["standarderror", "se", "stderr", "sebeta", "sesnp", "stderror", "logorse"],
+    "standard_error": ["standarderror", "se", "stderr", "sebeta", "sesnp", "stderror", "logorse", "standarderr"],
     "p_value": ["pvalue", "p", "pval", "pbolt_lmm", "pboltlmm", "pboltlmminf", "pvalnominal",
                 "frequentistaddpvalue", "pvalgc", "gcpvalue", "pdgc", "pvalues", "pv"],
     "neg_log10_p": ["neglog10pvalue", "log10p", "mlog10p", "neglog10pval", "neglog10p",
@@ -41,7 +41,7 @@ ALIASES: dict[str, list[str]] = {
           "nmiss", "weight", "totalsamplesize"],
     "n_cases": ["ncases", "ncas", "nca", "ncase", "cases"],
     "n_controls": ["ncontrols", "ncon", "nco", "ncontrol", "controls"],
-    "z": ["z", "zscore", "zstat", "zstatistic", "tstat"],
+    "z": ["z", "zscore", "zstat", "zstatistic", "tstat", "zvalue", "zval"],
     "info": ["info", "imputationinfo", "infoscore", "impinfo", "rsq", "r2"],
 }
 
@@ -59,6 +59,27 @@ def normalise(name: str) -> str:
 
 
 _LOOKUP = {normalise(alias): canon for canon, aliases in ALIASES.items() for alias in aliases}
+
+# A genome-build token at the start or end of a normalised name: Position_hg19, BP_GRCh37, chr(b38).
+_BUILD_TOKEN = re.compile(r"^(?:hg(?:17|18|19|38)|grch3[78]|build3[678]|ncbi36|b3[678])(?=[a-z])"
+                          r"|(?<=[a-z])(?:hg(?:17|18|19|38)|grch3[78]|build3[678]|ncbi36|b3[678])$")
+_BUILD_NAME = {"19": "GRCh37", "37": "GRCh37", "38": "GRCh38"}  # older builds are matched but give no hint
+
+
+def _lookup(key: str) -> tuple[str | None, str | None]:
+    """(canonical, build named in the header or None). Exact match first, then without a build token."""
+    m = _BUILD_TOKEN.search(key)
+    hint = _BUILD_NAME.get(re.sub(r"\D", "", m.group())) if m else None
+    if key in _LOOKUP:
+        return _LOOKUP[key], hint
+    return (_LOOKUP.get(_BUILD_TOKEN.sub("", key)) if m else None), hint
+
+
+def build_from_headers(mapping: dict[str, str]) -> str | None:
+    """Build named by a detected chromosome/position column header (``Position_hg19``), if any."""
+    found = {b for col, canon in mapping.items() if canon in ("chromosome", "base_pair_location")
+             if (b := _lookup(normalise(col))[1])}
+    return found.pop() if len(found) == 1 else None
 
 
 def detect(header: list[str], overrides: dict[str, str] | None = None) -> tuple[dict[str, str], list[str]]:
@@ -94,7 +115,7 @@ def detect(header: list[str], overrides: dict[str, str] | None = None) -> tuple[
         if col in mapping:
             continue
         key = normalise(col)
-        canon = _LOOKUP.get(key)
+        canon, _ = _lookup(key)
         if plink2_glm and key in ("ref", "alt", "a1freq"):
             continue
         if canon and canon not in taken:

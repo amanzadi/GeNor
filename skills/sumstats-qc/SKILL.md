@@ -65,7 +65,11 @@ Pass the **directory** to every later command.
 | MHC (chr6:25-34 Mb) | kept and flagged; `--drop-mhc` removes it | Extreme LD; LDSC weights already exclude it, MR and condFDR have their own switches. |
 | Palindromic (A/T, C/G) | kept and flagged | Resolved later by frequency in harmonisation (dropped when MAF > 0.42 or no frequency). |
 
-Every removed row is counted in `qc.removed`; nothing is silently dropped.
+Every removed row is counted in `qc.removed`; nothing is silently dropped. Losing more than 50% of
+variants is a serious warning (`qc_large_loss`) plus an `ask_user`; 90% or more stops with
+`qc_most_variants_lost` unless `--allow-large-loss` is passed. Header names carrying a build
+(`Position_hg19`, `BP_GRCh37`, `chr_b38`) match their column and hint the build; a positional
+inference that disagrees raises `build_conflict`.
 
 Effect sizes: an odds-ratio column is converted to log-odds (`or_to_logor`). If a `beta` column is
 always positive with median near 1, GeNor stops with exit 3 and asks whether it is an OR. Z is
@@ -115,6 +119,7 @@ Rough reading (details and formulas in [references/qc-metrics.md](references/qc-
 | `bad_column_override` | `--col` names a column not in the header | Fix spelling (case-sensitive, exact header). |
 | `no_signed_statistic` | no beta+SE, beta+P or Z | File lacks an effect column; check the right file/columns. |
 | `needs_user_decision` (exit 3) | beta looks like OR; or build unknown in liftover | Ask, then rerun with `--effect-type` / `--build`. |
+| `qc_most_variants_lost` | QC removed >= 90% of variants (or none left); `error.hint` names the largest reason | Check `columns_detected` (`--col canonical=FILECOLUMN`), the build, and the `--maf`/`--info` scales. Rerun with `--allow-large-loss` only after checking and telling the user. |
 | `zip_multiple_members`, `empty_file`, `file_not_found` | input problems | Unzip / correct path. |
 | `bad_build` | `--build`/`--to` is not GRCh37/GRCh38 (e.g. hg18) | Use GRCh37, GRCh38, hg19, hg38, b37 or b38; never guess. |
 | `vcf_not_gwas_vcf` | VCF without FORMAT/sample columns (sites-only) | Need a GWAS-VCF with ES/SE/LP fields, or a tab-separated table. |
@@ -129,7 +134,7 @@ beta/SE disagree; SE on another scale or P GC-corrected), `build_unknown`, `buil
 `n_missing`, `ancestry_unknown`, `qc_removed_many` (serious: >30% removed; usually a mis-mapped
 frequency or INFO column), `inflation_high`, `deflation`, `few_variants`, `no_eaf`, `mhc_present`,
 `nonpositive_or`, `se_from_p`, `z_recomputed`, `p_from_z`, `column_note`,
-`liftover_many_unmapped` (>5% did not map), `p_underflow` (P below 1e-308 read as 0; set to 1e-300).
+`qc_large_loss` (serious: >50% removed, reasons with counts, largest first; also adds an `ask_user` entry: put it to the human; also raised when `--allow-large-loss` overrides the 90% error), `position_column_missing` (serious: chromosome or position column not detected; map it with `--col`), `build_from_header` (build taken from a column name like `Position_hg19`; positions could not confirm it), `liftover_many_unmapped` (>5% did not map), `p_underflow` (P below 1e-308 read as 0; set to 1e-300).
 
 A silent failure to watch for: the wrong allele mapped as effect allele. Nothing errors, but every
 sign is flipped. Symptoms later: harmonisation `allele_mismatch`, MR or rg with an implausible sign.

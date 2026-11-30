@@ -11,6 +11,7 @@ Each of the 20 items gets a status:
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 ITEMS = [
@@ -44,6 +45,11 @@ def _fmt(x: Any, d: int = 3) -> str:
         return str(x)
 
 
+def _src(trait: dict[str, Any]) -> str:
+    """File name of the GWAS, not its full path: the checklist is shared, the SHA-256 is in the manifest."""
+    return Path(trait.get("source") or "").name or "not recorded"
+
+
 def build(manifest: dict[str, Any], results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     s = manifest.get("summary", {})
     p = manifest.get("params", {})
@@ -58,9 +64,9 @@ def build(manifest: dict[str, Any], results: list[dict[str, Any]]) -> list[dict[
     filled[4] = ("partial",
                  f"Two-sample MR with summary statistics. Exposure: {ex.get('trait')} "
                  f"(N={ex.get('n')}, ancestry {ex.get('ancestry')}, build {ex.get('build')}, source "
-                 f"{ex.get('source')}). Outcome: {out.get('trait')} (N={out.get('n')}, cases="
+                 f"{_src(ex)}). Outcome: {out.get('trait')} (N={out.get('n')}, cases="
                  f"{out.get('n_cases')}, controls={out.get('n_controls')}, ancestry {out.get('ancestry')}, "
-                 f"source {out.get('source')}). HUMAN: describe settings, recruitment, phenotype "
+                 f"source {_src(out)}). HUMAN: describe settings, recruitment, phenotype "
                  "definitions, and sample overlap between the two GWAS.")
     filled[5] = ("partial", "Relevance: variants associated with the exposure at the selection "
                  "threshold. Independence: no confounding of variant-outcome association (assumed; "
@@ -115,8 +121,8 @@ def build(manifest: dict[str, Any], results: list[dict[str, Any]]) -> list[dict[
         "selection bias, sample overlap, and power.")
     filled[17] = ("partial", f"Both GWAS are {ex.get('ancestry')}/{out.get('ancestry')} ancestry; "
                   "results may not transfer to other ancestries. HUMAN: discuss timing and levels of exposure.")
-    filled[19] = ("partial", "Summary statistics sources: " + f"exposure {ex.get('source')}; outcome "
-                  f"{out.get('source')}. GeNor run manifest (inputs with SHA-256) accompanies results. "
+    filled[19] = ("partial", "Summary statistics sources: " + f"exposure {_src(ex)}; outcome "
+                  f"{_src(out)}. GeNor run manifest (inputs with SHA-256) accompanies results. "
                   "HUMAN: give access URLs / accession numbers and data-use terms.")
     items = []
     for num, name, desc in ITEMS:

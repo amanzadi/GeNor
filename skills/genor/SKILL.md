@@ -38,6 +38,29 @@ genor doctor --json        # MCP: doctor
 
 Read `backends`, `refdata`, `works_without_downloads` and `blocked_until_setup`. Do not promise an
 analysis that `doctor` says is blocked until the user agrees to the setup step it names.
+
+## Installing tools and reference data: `genor setup`
+
+```bash
+genor setup --json                         # every component: licences, download and disk size (MCP: setup)
+genor setup ldsc clump-eur --json          # the total for that choice, shared items counted once
+genor setup ldsc clump-eur --yes --json    # install (MCP: setup(components=[...], confirmed_by_user=true))
+```
+
+European reference data is the default. `ask_user` offers the default components (`ldsc`,
+`liftover`, `clump-eur`, `genes` (GTEx and Human Protein Atlas expression), `pleio`, `magma`; each
+has `"default": true`). Other ancestries are listed under `on_request` (`ldsc-eas`, `clump-eas`,
+`clump-afr`, `clump-amr`, `clump-sas`): do not offer them unprompted; install one only when the
+user asks for that ancestry, their GWAS is of that ancestry, or an analysis stops with
+`no_ld_panel_for_ancestry` / `no_ldscores_for_ancestry`. Show what each component enables, its
+licences and both sizes, recommend only what their analysis needs, and install after they agree.
+Only LD data matching the GWAS ancestry is useful. EUR and EAS panels are
+about 290 MB to download and 1.5 to 1.7 GB on disk. AFR, AMR and SAS share one MRC IEU archive
+with all five populations: 1.5 GB to download, 7.3 GB on disk. LD scores exist for EUR and EAS only.
+This default never sets a trait's ancestry: always ask and pass `--ancestry`. `manual_steps` in the output
+are for the user (MAGMA's licence, the pleioFDR Python package). Errors: `unknown_component`,
+`insufficient_disk` (free space or set `GENOR_DATA_DIR`), `setup_incomplete` (rerun the same
+command; finished items are skipped).
 For a walkthrough without real data: `genor example --out genor_example` (MCP: `example_data`).
 
 ## Standard pipeline order
@@ -48,8 +71,11 @@ For a walkthrough without real data: `genor example --out genor_example` (MCP: `
    is evidence on sample overlap for step 5.
 4. Clump into independent loci: `genor clump run <trait>` (default preset `loci`: r2 0.1, 250 kb).
 5. Then, as the question requires: MR (skill `mendelian-randomisation`), condFDR/conjFDR
-   (skill `pleiotropy-condfdr`), locus work (fine-mapping, colocalisation, gene mapping).
-6. Report: `genor report build <run_dir> ... --out report.md` (skill `interpretation-and-reporting`).
+   (skill `pleiotropy-condfdr`), locus work (fine-mapping, colocalisation).
+6. Genes, network, pathways, tissues: `genor genes run --loci <clump run>` (skill `gene-pathway-celltype`).
+7. Report: `genor report build <run_dir> ... --out report.md` (skill `interpretation-and-reporting`).
+   Give the user the `.html` file: tabs for overview, methods, results, genes, network, pathways,
+   tissues, caveats, files and references, with a Save as PDF button.
 
 Analyses take the trait **directory** written by `sumstats load` (`--out`), never the raw file.
 
@@ -89,8 +115,8 @@ they wait up to `wait_seconds` (default 40, capped at 50) and otherwise return a
 ## MCP equivalents
 
 `run_analysis(method, params)`: methods `sumstats.load`, `sumstats.liftover`, `meta`, `ldsc.h2`,
-`ldsc.rg`, `clump`, `mr`, `pleio`, `finemap.abf`, `coloc.abf`, `magma.gene`, `magma.sets`;
-params are CLI option names with underscores (`list_methods`). Also `get_guidance(topic)`,
+`ldsc.rg`, `clump`, `mr`, `pleio`, `finemap.abf`, `coloc.abf`, `magma.gene`, `magma.sets`, `genes`;
+params are CLI option names with underscores (`list_methods`). Also `setup`, `get_guidance(topic)`,
 `read_run`, `refdata_fetch(name, confirmed_by_user, allow_unpinned)`, `backend_add(name, path)`,
 `lookup_*`, `report_build`. Set `confirmed_by_user` / `allow_unpinned` only after the user agrees.
 
@@ -104,6 +130,7 @@ Never guess these. Ask, record the answer, and pass it as an option:
 - **Population prevalence** for liability-scale h2 of a binary trait (not the sample prevalence).
 - **Exposure and outcome definitions** for MR, and the direction of the question.
 - **Sample overlap** between GWAS (`--overlap none|partial|substantial|unknown`).
+- **Anything `genor setup` installs**: show licences, download size and disk size first.
 - **Downloads over 100 MB** (`confirm_download`): state the size, then fetch with `--yes`
   (MCP: `confirmed_by_user=true`). Unpinned datasets (`unpinned_refdata`) also need the user's OK.
 - **Which loci to follow up** after clumping, condFDR or MR.
@@ -123,7 +150,7 @@ Never guess these. Ask, record the answer, and pass it as an option:
 | Shared or conditional loci across two traits (condFDR / conjFDR) | `pleiotropy-condfdr` |
 | Credible sets in a locus (ABF) | `fine-mapping` |
 | Shared causal variant between two traits in a region | `colocalisation` |
-| Gene, gene-set and cell-type analysis (MAGMA), STRING, enrichment | `gene-pathway-celltype` |
+| Genes at loci, STRING network, enrichment, GTEx tissues (`genor genes run`), MAGMA | `gene-pathway-celltype` |
 | Variant-to-gene and target evidence from Open Targets | `open-targets-triage` |
 | Writing up results, building the report, wording limits | `interpretation-and-reporting` |
 | Background on GWAS statistics and terms | `gwas-concepts` |

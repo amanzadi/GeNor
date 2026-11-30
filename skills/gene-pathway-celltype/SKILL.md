@@ -1,6 +1,6 @@
 ---
 name: gene-pathway-celltype
-description: Move from GWAS loci to genes, pathways, and tissues or cell types - positional mapping (genor lookup genes), variant consequences (genor lookup vep), Open Targets L2G, MAGMA gene, gene-set and gene-property analysis (genor magma gene|sets), g:Profiler enrichment (genor lookup enrich) and STRING networks (genor lookup string). Use when the user asks which genes a locus implicates, what pathways or biology are enriched, which tissues or cell types are involved, or mentions MAGMA, GO, Reactome, KEGG, gene-set or PPI analysis.
+description: Move from GWAS loci to genes, pathways, and tissues or cell types - genor genes run (nearest gene per locus, STRING network, g:Profiler enrichment and GTEx tissue expression in one run that the report shows as interactive tabs), positional mapping (genor lookup genes), variant consequences (genor lookup vep), Open Targets L2G, MAGMA gene, gene-set and gene-property analysis (genor magma gene|sets), g:Profiler enrichment (genor lookup enrich) and STRING networks (genor lookup string). Use when the user asks which genes a locus implicates, what pathways or biology are enriched, which tissues or cell types are involved, or mentions MAGMA, GO, Reactome, KEGG, gene-set or PPI analysis.
 ---
 # Loci to genes, pathways, tissues and cell types
 
@@ -9,6 +9,7 @@ own biases. GeNor offers:
 
 | Step | Command | Needs |
 |---|---|---|
+| Loci to genes, network, enrichment and tissue and cell-type expression in one run | `genor genes run --loci <clump run>` | Internet (Ensembl, STRING, g:Profiler); GTEx and Human Protein Atlas tables optional (`genor setup genes`) |
 | Genes overlapping a region | `genor lookup genes --region chr:start-end --build GRCh37` | Internet (Ensembl REST) |
 | Variant consequences | `genor lookup vep rs1 rs2 ... --build GRCh38` | Internet (Ensembl VEP) |
 | Locus-to-gene (L2G) from public fine-mapping | `genor lookup variant CHR_POS_REF_ALT` | Internet (Open Targets), GRCh38 IDs |
@@ -41,6 +42,18 @@ PoPS, FUMA-style eQTL / chromatin-interaction mapping, DEPICT. Say so when asked
 
 ## Steps
 
+0. The quick route, and the one the report draws from:
+   ```bash
+   genor genes run --loci runs/clump_bmi --out runs/genes_bmi --json
+   genor genes run --gene FTO --gene MC4R --gene TMEM18 --out runs/genes_picked --json   # your own list
+   ```
+   MCP: `run_analysis(method="genes", params={"loci": "runs/clump_bmi", "out": "runs/genes_bmi"})`
+   (or `"gene": ["FTO", "MC4R"]`). It writes `genes.tsv` (nearest protein-coding gene per index
+   variant, distance, number of protein-coding genes in the window), `network.tsv` (STRING),
+   `enrichment.tsv` (g:Profiler) and, when the GTEx table is installed, `expression.tsv` (median TPM
+   in 54 tissues) and, when the Human Protein Atlas single-cell table is installed, `cells.tsv`
+   (nTPM in 81 cell types, same layout; the summary has `cell_types`). Add the run directory to `genor report build` to get the Genes, Network, Pathways
+   and Tissues & cells tabs. The steps below give finer control and other evidence.
 1. Loci: `genor clump run runs/bmi --preset loci --out runs/clump_bmi --json`.
 2. Positional mapping per locus (region up to 5 Mb; use the trait's build):
    ```bash
@@ -90,8 +103,14 @@ PoPS, FUMA-style eQTL / chromatin-interaction mapping, DEPICT. Say so when asked
 | g:Profiler sources | GO:BP, GO:MF, GO:CC, REAC, KEGG, HPA | Broad coverage; restrict with `--sources` to cut multiple testing. |
 | g:Profiler background | All annotated genes unless `--background` given | Usually too broad for GWAS-derived lists; see below. |
 | STRING score | 700 | STRING's "high confidence" cut-off (scores run 0-1000). |
+| `genes run` mapping | nearest protein-coding gene within 500 kb (`--window-kb`) | One gene per locus keeps enrichment from being driven by gene-dense loci. It is a heuristic, not evidence. |
+| `genes run` loci | 50 with the smallest p (`--top`) | One Ensembl request per locus. |
+| `genes run` build | the clumped trait's build (`--build` to override) | Positions must match the Ensembl server queried. |
+| Tissue expression | GTEx v8 median TPM, shown as is | GeNor computes no tissue-enrichment statistic from it; for a test use MAGMA gene-property. |
+| Cell-type expression | Human Protein Atlas v23 single-cell type nTPM, shown as is | Descriptive only (CC BY-SA 3.0 data; cite Karlsson et al. 2021). It covers the cell types HPA sampled, not all cell types. |
 
-Citations: MAGMA (de Leeuw et al. 2015) is recorded in MAGMA run manifests. Lookups do not create
+Citations: MAGMA (de Leeuw et al. 2015) is recorded in MAGMA run manifests, and `genes run` records
+Ensembl, STRING, g:Profiler, GTEx and the Human Protein Atlas with the versions it saw. The `lookup` commands do not create
 run directories, so cite Ensembl VEP (McLaren et al. 2016), Open Targets (Buniello et al. 2025),
 STRING (Szklarczyk et al. 2023) and g:Profiler (Kolberg et al. 2023) by hand, with the date of the
 query and the `gprofiler_version` / `string_version` from the output.
@@ -123,6 +142,10 @@ query and the `gprofiler_version` / `string_version` from the output.
   (g:SCS adjusted), `term_size`, `intersection_size`), `gprofiler_version`, `background`.
 - `lookup string`: `string_version`, `n_edges`, `edges` (up to 300), `ppi_enrichment`
   (STRING's test of more interactions than expected for a random set of the same size and degree).
+- `genes run` summary: `mapping`, `build`, `n_loci`, `n_genes`, `genes`, `network` (`n_edges`,
+  `ppi_enrichment`), `enrichment` (`n_terms`, `gprofiler_version`, `background`, `top`),
+  `expression` (`n_genes_matched`, `n_tissues`). A STRING p-value of 0 means below STRING's
+  precision (reported as p < 1e-16).
 
 Details: [references/magma.md](references/magma.md),
 [references/enrichment-and-networks.md](references/enrichment-and-networks.md).
@@ -141,9 +164,22 @@ Details: [references/magma.md](references/magma.md),
 | `too_many` | > 200 rsIDs to VEP, or > 500 genes to STRING | Batch the calls. |
 | `remote_unavailable` | Service down / 5xx after 3 retries | Retry later; report it. The GRCh37 Ensembl mirror is less reliable than GRCh38. |
 | `remote_bad_request` | API rejected the query | Check IDs and parameters. |
+| `needs_user_decision` (`genes run`) | Build of the loci unknown | Ask the user, pass `--build`. |
+| `simulated_data` (serious) | Loci come from GeNor's bundled example | Say plainly that the genes, network and enrichments mean nothing biologically. |
+| `nearest_gene_mapping` | Genes are nearest-gene guesses | Say so; confirm with fine-mapping, coloc or L2G before naming a gene. |
+| `genes_loci_truncated` | More loci than `--top` | Raise `--top` if the user wants all loci. |
+| `genes_locus_without_gene` | No protein-coding gene in the window | Widen `--window-kb` (max 2500) or leave the locus unmapped. |
+| `genes_too_few` | Fewer than 2 genes | No network or enrichment; nothing to fix. |
+| `enrichment_default_background` | No `--background` given | Ask the user which background to use and rerun. |
+| `enrichment_truncated`, `network_truncated` | More than 100 terms / 300 edges | The most significant terms are kept; narrow `--sources` or raise `--required-score`. |
+| `gtex_not_installed` | No GTEx table | Ask the user, then `genor setup genes --yes` (6.6 MB) and rerun. |
+| `hpa_cells_not_installed` | No Human Protein Atlas single-cell table | Ask the user, then `genor setup genes --yes` (8.5 MB download, 74 MB on disk) and rerun. |
 
 ## What not to conclude
 
+- High expression of the mapped genes in a cell type (`cells.tsv`, `expression.tsv`) is descriptive. It
+  does not show that the cell type or tissue is enriched for the trait: genes expressed everywhere
+  or in abundant cell types look high. For a test, use MAGMA gene-property with a cell-type covariate.
 - The nearest gene is not necessarily the causal gene. In benchmark sets of loci with known
   causal genes it is right in only part of cases (estimates vary by study, often around half to
   two-thirds). The FTO obesity variants act on IRX3/IRX5, not FTO.

@@ -15,6 +15,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 COLORS = ("#3b6ea8", "#8fb3d9")
+CHROM_LABELS = {23: "X", 24: "Y", 25: "XY", 26: "MT"}  # inverse of sumstats.load.CHROM_MAP
 
 
 def _thin(df: pd.DataFrame, keep_p: float = 1e-3, frac: float = 0.1, seed: int = 1) -> pd.DataFrame:
@@ -33,15 +34,17 @@ def manhattan(df: pd.DataFrame, path: Path, title: str = "", sig: float = 5e-8) 
     off = 0
     for c, g in d.groupby("chr", sort=True):
         offsets[c] = off
-        ticks.append((off + g["base_pair_location"].max() / 2, int(c)))
-        off += g["base_pair_location"].max() + 5e6
+        lo, hi = g["base_pair_location"].min(), g["base_pair_location"].max()
+        ticks.append((off + (lo + hi) / 2, CHROM_LABELS.get(int(c), str(int(c)))))
+        off += hi + 5e6
     x = d["base_pair_location"].to_numpy() + d["chr"].map(offsets).to_numpy()
     y = -np.log10(d["p_value"].clip(lower=1e-300).to_numpy())
-    col = np.where(d["chr"].to_numpy() % 2 == 0, COLORS[0], COLORS[1])
+    rank = d["chr"].map({c: i for i, c in enumerate(offsets)}).to_numpy()  # alternate by plotted order
+    col = np.where(rank % 2 == 0, COLORS[0], COLORS[1])
     fig, ax = plt.subplots(figsize=(12, 4))
     ax.scatter(x, y, c=col, s=2, rasterized=True)
     ax.axhline(-np.log10(sig), color="#b03a2e", lw=0.8, ls="--")
-    ax.set_xticks([t[0] for t in ticks], [str(t[1]) for t in ticks], fontsize=7)
+    ax.set_xticks([t[0] for t in ticks], [t[1] for t in ticks], fontsize=7)
     ax.set_xlabel("Chromosome")
     ax.set_ylabel(r"$-\log_{10} P$")
     ax.set_title(title)

@@ -54,6 +54,19 @@ packages = ["src/genor"]
 [tool.hatch.build.targets.sdist]
 include = ["src", "skills", "tests", "docs", "README.md", "LICENSE", "AGENTS.md"]
 
+[tool.uv]
+# `uvx --from <checkout>` (the Claude Code plugin's launcher) caches its build of a local directory.
+# Without these keys it keeps serving the old build after the sources change.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "src/**/*.py" },
+    { file = "src/**/*.toml" },
+    { file = "src/**/*.html" },
+    { file = "src/**/*.svg" },
+    { file = "skills/**/*.md" },
+    { git = { commit = true } },
+]
+
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6"]
 

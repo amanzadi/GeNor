@@ -1,6 +1,6 @@
 {
   "name": "genor",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Post-GWAS analysis from summary statistics for Claude: QC, meta-analysis, LDSC h2/rg, clumping, Mendelian randomisation with STROBE-MR, condFDR/conjFDR, fine-mapping, coloc, MAGMA and Open Targets lookups. Research use only.",
   "author": { "name": "Amir H. Amanzadi" },
   "homepage": "https://github.com/amanzadi/GeNor",

@@ -29,7 +29,13 @@ PRESETS = {
     "mr": {"p1": 5e-8, "r2": 0.001, "kb": 10_000},
 }
 
-PANELS = {"EUR": "g1000-eur", "EAS": "g1000-eas"}
+# GWAS ancestry -> LD panel and the `genor setup` component that installs it. AFR, AMR and SAS come
+# from one multi-population archive (MRC IEU 1kg.v3). No entry: refuse, never fall back to EUR.
+PANELS = {"EUR": "g1000-eur", "EAS": "g1000-eas", "AFR": "g1000-ieu", "AMR": "g1000-ieu", "SAS": "g1000-ieu"}
+COMPONENTS = {"EUR": "clump-eur", "EAS": "clump-eas", "AFR": "clump-afr", "AMR": "clump-amr", "SAS": "clump-sas"}
+
+
+AUTOSOMES = {str(c) for c in range(1, 23)}  # the multi-population panels hold autosomes only
 
 
 def distance_clump(df: pd.DataFrame, p1: float, kb: int) -> pd.DataFrame:
@@ -52,17 +58,28 @@ def panel_for(meta: TraitMeta, panel: str | None) -> str:
     anc = meta.ancestry
     if anc in PANELS:
         return PANELS[anc]
-    check_ancestry(anc, "EUR", "the default LD panel (1000G EUR)")
-    return "g1000-eur"
+    if anc in (None, "UNKNOWN", "multi"):
+        check_ancestry(anc, "EUR", "the default LD panel (1000G EUR)")  # asks the user
+    have = ", ".join(f"{a} (genor setup {c})" for a, c in COMPONENTS.items())
+    raise GenorError(f"GeNor has no LD panel for {anc}-ancestry GWAS.", code="no_ld_panel_for_ancestry",
+                     hint=f"Panels: {have}. Do not substitute another ancestry; ask the user whether "
+                          "--mode distance (no LD, approximate) is acceptable, or pass --panel with their own.")
+
+
+def panel_ancestry(e: dict[str, Any], gwas_anc: str | None) -> str:
+    """The ancestry a dataset offers for this GWAS: one of its `panels`, or its single ancestry."""
+    return gwas_anc if gwas_anc in e.get("panels", []) else e["ancestry"]
 
 
 def plink_clump(df: pd.DataFrame, meta: TraitMeta, work: Path, p1: float, r2: float, kb: int,
                 panel: str | None, w: Warnings) -> tuple[pd.DataFrame, dict[str, Any]]:
     panel = panel_for(meta, panel)
     e = refdata.entry(panel)
-    check_ancestry(meta.ancestry, e["ancestry"], f"the LD panel '{panel}'")
+    anc = panel_ancestry(e, meta.ancestry)
+    check_ancestry(meta.ancestry, anc, f"the LD panel '{panel}'")
     check_build(meta.build, e["build"], f"the LD panel '{panel}'")
-    prefix = refdata.plink_prefix(panel)
+    single = bool(e.get("panels"))  # one whole-genome fileset per population, not one per chromosome
+    prefix = refdata.plink_prefix(panel, anc if single else None)
     exe = backends.require("plink2")
     cand = df[df["p_value"] < p1].copy()
     if "variant_id" not in cand or not cand["variant_id"].astype(str).str.startswith("rs").any():
@@ -72,7 +89,8 @@ def plink_clump(df: pd.DataFrame, meta: TraitMeta, work: Path, p1: float, r2: fl
     kept_ids: list[str] = []
     missing = 0
     for c, g in cand.groupby(cand["chromosome"].astype(str)):
-        if not Path(f"{prefix}{c}.bed").exists():
+        bfile = prefix if single else f"{prefix}{c}"
+        if not Path(f"{bfile}.bed").exists() or (single and c not in AUTOSOMES):
             missing += len(g)
             continue
         f = work / f"cand.{c}.tsv"
@@ -80,7 +98,7 @@ def plink_clump(df: pd.DataFrame, meta: TraitMeta, work: Path, p1: float, r2: fl
         g[["variant_id", "p_value"]].rename(columns={"variant_id": "SNP", "p_value": "P"}).to_csv(
             f, sep="\t", index=False)
         out = work / f"clump.{c}"
-        backends.run("plink2", ["--bfile", f"{prefix}{c}", "--clump", str(f),
+        backends.run("plink2", ["--bfile", bfile, *(["--chr", c] if single else []), "--clump", str(f),
                                 "--clump-id-field", "SNP", "--clump-p-field", "P",
                                 "--clump-p1", str(p1), "--clump-p2", str(p1),
                                 "--clump-r2", str(r2), "--clump-kb", str(kb),
@@ -92,7 +110,7 @@ def plink_clump(df: pd.DataFrame, meta: TraitMeta, work: Path, p1: float, r2: fl
     in_panel = cand["variant_id"].astype(str).isin(kept_ids)
     absent = cand[~in_panel]
     # PLINK silently skips variants absent from the panel: report them
-    info = {"panel": panel, "plink2": str(exe), "n_candidates": int(len(cand)),
+    info = {"panel": panel, "panel_population": anc, "plink2": str(exe), "n_candidates": int(len(cand)),
             "n_index": int(in_panel.sum())}
     if len(absent):
         info["n_candidates_removed_by_clumping_or_absent_from_panel"] = int(len(absent))
