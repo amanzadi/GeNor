@@ -131,11 +131,11 @@ def test_setup_offers_european_and_lists_other_ancestries_on_request_only():
     p = bundles.setup()
     comps = p["components"]
     defaults = [c for c in comps if c["default"]]
-    assert comps[:len(defaults)] == defaults                       # European / ancestry-neutral first
-    assert {c["name"] for c in comps if c["ancestry"] == "EUR"} == {"ldsc", "clump-eur", "pleio"}
-    assert all(c["default"] for c in comps if c["ancestry"] == "EUR")
+    assert comps[:len(defaults)] == defaults                       # European first
+    assert {c["name"] for c in defaults} == {"ldsc", "clump-eur", "pleio"}   # default means European only
+    assert not any(c["default"] for c in comps if c["ancestry"] is None)
     (q_components,) = p["ask_user"]                                # one question; other ancestries are not offered
-    assert "clump-eur" in q_components["options"] and "clump-afr" not in q_components["options"]
+    assert {"clump-eur", "liftover"} <= set(q_components["options"]) and "clump-afr" not in q_components["options"]
     want = sorted({c.get("ancestry") for c in bundles.COMPONENTS.values()} - {None, "EUR"})
     assert list(p["on_request"]["ancestries"]) == want == ["AFR", "AMR", "EAS", "SAS"]
     assert p["on_request"]["ancestries"]["EAS"] == ["ldsc-eas", "clump-eas"]

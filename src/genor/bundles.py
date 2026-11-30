@@ -108,7 +108,7 @@ def plan(selected: list[str] | None = None) -> dict[str, Any]:
         missing = [i for i in items if not i["installed"]]
         anc = c.get("ancestry")
         comps.append({"name": name, "title": c["title"], "enables": c["enables"],
-                      "ancestry": anc, "default": anc in (None, DEFAULT_ANCESTRY),
+                      "ancestry": anc, "default": anc == DEFAULT_ANCESTRY,
                       "installed": not missing,
                       "download": _size(_sum(missing, "download_bytes")),
                       "disk": _size(_sum(missing, "disk_bytes")),
@@ -117,7 +117,8 @@ def plan(selected: list[str] | None = None) -> dict[str, Any]:
                                 for i in items]})
         if name in selected:
             todo.update({(i["kind"], i["name"]): i for i in missing})
-    comps.sort(key=lambda c: not c["default"])  # European and ancestry-neutral components first
+    # European first, then ancestry-neutral, then other ancestries (installed only on request)
+    comps.sort(key=lambda c: (not c["default"], c["ancestry"] is not None))
     free = shutil.disk_usage(data_dir()).free
     out: dict[str, Any] = {
         "status": "ok", "data_dir": str(data_dir()), "free_disk": _size(free), "components": comps,
@@ -129,11 +130,12 @@ def plan(selected: list[str] | None = None) -> dict[str, Any]:
     if not selected:
         other: dict[str, list[str]] = {}
         for c in comps:
-            if not c["default"] and not c["installed"]:
+            if c["ancestry"] not in (None, DEFAULT_ANCESTRY) and not c["installed"]:
                 other.setdefault(c["ancestry"], []).append(c["name"])
         out["ask_user"] = [{
             "question": "Which GeNor components should I install?",
-            "options": [c["name"] for c in comps if c["default"] and not c["installed"]],
+            "options": [c["name"] for c in comps
+                        if c["ancestry"] in (None, DEFAULT_ANCESTRY) and not c["installed"]],
             "why": "Each one downloads tools or reference data under its own licence. Show the user the "
                    "title, licences and sizes of each, and install only what their analysis needs. "
                    "European (EUR) reference data is the default."}]

@@ -47,9 +47,9 @@ genor setup ldsc clump-eur --json          # the total for that choice, shared i
 genor setup ldsc clump-eur --yes --json    # install (MCP: setup(components=[...], confirmed_by_user=true))
 ```
 
-European reference data is the default. `ask_user` offers the default components (`ldsc`,
-`liftover`, `clump-eur`, `genes` (GTEx and Human Protein Atlas expression), `pleio`, `magma`; each
-has `"default": true`). Other ancestries are listed under `on_request` (`ldsc-eas`, `clump-eas`,
+European reference data is the default. `ask_user` offers the European components (`ldsc`,
+`clump-eur`, `pleio`; each has `"default": true`) and the ancestry-neutral ones (`liftover`, `genes`
+(GTEx and Human Protein Atlas expression), `magma`; `"ancestry": null`). Other ancestries are listed under `on_request` (`ldsc-eas`, `clump-eas`,
 `clump-afr`, `clump-amr`, `clump-sas`): do not offer them unprompted; install one only when the
 user asks for that ancestry, their GWAS is of that ancestry, or an analysis stops with
 `no_ld_panel_for_ancestry` / `no_ldscores_for_ancestry`. Show what each component enables, its

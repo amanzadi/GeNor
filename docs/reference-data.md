@@ -31,8 +31,9 @@ and each panel exist once, whichever components use them. The pleioFDR reference
 representation of 1000 Genomes EUR LD (a precomputed matrix on 9.5 million variants) that pleioFDR
 requires in that form, so it cannot be shared with the PLINK panel.
 
-European reference data is the default: `genor setup` lists the European and ancestry-neutral
-components first and then asks separately which other ancestries you want. Analyses pick the panel
+European reference data is the default: `genor setup` offers the European components
+(`"default": true`) and the ancestry-neutral ones. Components for other ancestries are listed under
+`on_request` and installed only when you ask for one (`genor setup clump-afr`, for example). Analyses pick the panel
 or LD scores from each trait's recorded `--ancestry` and refuse when none matches
 (`no_ld_panel_for_ancestry`, `no_ldscores_for_ancestry`); they never fall back to EUR. AFR, AMR and
 SAS clumping use the MRC IEU `1kg.v3` archive, which holds whole-genome PLINK files for all five
