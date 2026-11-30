@@ -8,6 +8,7 @@ copyright: Copyright &copy; 2026 Amir H. Amanzadi. GPL-3.0-or-later. Research us
 
 theme:
   name: material
+  favicon: assets/favicon.svg
   font: false  # system fonts: no requests to Google Fonts
   palette:
     - media: "(prefers-color-scheme: light)"
