@@ -78,7 +78,13 @@ def test_large_loss_warns_with_reasons(tmp_path):
     _, rep, _ = run_qc(df, "GRCh37", w=w)
     item = next(i for i in w.items if i.code == "qc_large_loss")
     assert item.severity == "serious" and "maf_lt_0.01: 600" in item.message
-    assert rep["large_loss"]
+    assert rep["large_loss"] and "qc_removed_many" not in {i.code for i in w.items}   # one warning, not two
+
+
+def test_moderate_loss_gives_only_qc_removed_many(tmp_path):
+    w = Warnings()
+    run_qc(_qc_input(tmp_path, 0.4), "GRCh37", w=w)
+    assert {"qc_removed_many"} <= {i.code for i in w.items} and "qc_large_loss" not in {i.code for i in w.items}
 
 
 def test_most_variants_lost_is_an_error_unless_allowed(tmp_path):

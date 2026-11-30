@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from genor import RESEARCH_USE_NOTICE
-from genor.report.html import render
+from genor.report.html import _short, render
 from genor.runs import read_manifest
 
 
@@ -40,12 +40,12 @@ def _fmt(v: Any) -> str:
 def section(run_dir: Path, out_dir: Path) -> tuple[str, list[dict[str, Any]]]:
     m = read_manifest(run_dir)
     rel = lambda p: Path(p).resolve().relative_to(out_dir.resolve()) if Path(p).resolve().is_relative_to(out_dir.resolve()) else Path(p).resolve()  # noqa: E731
-    lines = [f"## {m['command']}  ", f"Run directory: `{run_dir}` · status **{m['status']}** · "
+    lines = [f"## {m['command']}  ", f"Run directory: `{_short(str(Path(run_dir).resolve()))}` · status **{m['status']}** · "
              f"GeNor {m['genor_version']} · {m.get('finished') or m['started']}", ""]
     if m.get("inputs"):
         lines.append("**Inputs**")
         for i in m["inputs"]:
-            lines.append(f"- {i['role']}: `{i['path']}`" + (f" (sha256 {i['sha256'][:12]}…)" if i.get("sha256") else ""))
+            lines.append(f"- {i['role']}: `{_short(i['path'])}`" + (f" (sha256 {i['sha256'][:12]}…)" if i.get("sha256") else ""))
         lines.append("")
     if m.get("refdata") or m.get("backends"):
         lines.append("**Reference data and tools**")
@@ -55,13 +55,13 @@ def section(run_dir: Path, out_dir: Path) -> tuple[str, list[dict[str, Any]]]:
             lines.append(f"- {b['name']} {b.get('version') or ''}")
         lines.append("")
     if m.get("params"):
-        lines.append("**Parameters:** " + ", ".join(f"`{k}={_fmt(v)}`" for k, v in m["params"].items()
+        lines.append("**Parameters:** " + ", ".join(f"`{k}={_fmt(_short(v))}`" for k, v in m["params"].items()
                                                     if v is not None))
         lines.append("")
     summ = [(k, v) for k, v in _flat(m.get("summary", {})) if not k.endswith("_path")]
     if summ:
         lines += ["| Result | Value |", "|---|---|"]
-        lines += [f"| {k} | {_fmt(v)} |" for k, v in summ[:60]]
+        lines += [f"| {k} | {_fmt(_short(v))} |" for k, v in summ[:60]]
         lines.append("")
     if m.get("warnings"):
         lines.append("**Warnings**")

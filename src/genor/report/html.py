@@ -367,6 +367,8 @@ def _gene_data(d: Path, m: dict[str, Any]) -> dict[str, Any]:
     net, enr, genes = tsv("network.tsv"), tsv("enrichment.tsv"), tsv("genes.tsv")
     expr, cells = tsv("expression.tsv", index_col=0), tsv("cells.tsv", index_col=0)
     s = m.get("summary") or {}
+    if genes is not None and "gene" in genes:
+        genes = genes.dropna(subset=["gene"])  # loci with no gene nearby
     ids = {} if genes is None or "gene" not in genes else dict(zip(genes["gene"], genes.get("gene_id", [None] * len(genes)), strict=True))
     links = {str(g): u for g, i in ids.items() if (u := gene_url(g, i))}
     out: dict[str, Any] = {"cut": (s.get("network") or {}).get("required_score", 700) / 1000,
@@ -381,6 +383,8 @@ def _gene_data(d: Path, m: dict[str, Any]) -> dict[str, Any]:
             names = [str(g) for g in df.index]
             out[key] = {"genes": names, cols: [str(c) for c in df.columns], vals: df.round(2).values.tolist(),
                         "urls": [_symbol_url(url, g) for g in names]}
+            if key == "cells":
+                out[key]["unit"] = (s.get("cell_types") or {}).get("unit", "nTPM")  # runs from before v25 have no unit
     return out
 
 
@@ -403,13 +407,14 @@ def _bio(runs: list[tuple[Path, dict[str, Any]]]) -> tuple[dict[str, str], list[
             line += (f" ({ppi.get('number_of_edges')} observed against {ppi.get('expected_number_of_edges')} expected "
                      f"for a random set of this size; PPI enrichment {_p(ppi.get('p_value'), '1e-16')})")
         connected = {x for edge in g["edges"] for x in edge[:2]}
-        panels["network"] += head + f"<p>{line}.</p>" + (
+        panels["network"] += head + ('<p class="note">No network is available (fewer than 2 genes, or STRING was unavailable: see the warnings).</p>'
+                                     if "network" not in s else f"<p>{line}.</p>" + (
             f'<div class="viz" data-viz="network" data-run="{n}"></div>'
             + (f'<p class="note">{s.get("n_genes", 0) - len(connected)} genes without an interaction at this cut-off are not drawn.</p>'
                if s.get("n_genes", 0) > len(connected) else "")
             + _table(pd.DataFrame(g["edges"], columns=["gene_a", "gene_b", "score"]), f"{d.name}_network",
                      f"{len(g['edges'])} interactions", dict.fromkeys(("gene_a", "gene_b"), lambda v, r, gl=g["links"]: gl.get(str(v))))
-            if g["edges"] else '<p class="note">No interactions at this cut-off, so there is no network to draw.</p>')
+            if g["edges"] else '<p class="note">No interactions at this cut-off, so there is no network to draw.</p>'))
         enr = s.get("enrichment") or {}
         terms = pd.DataFrame(g["terms"]).drop(columns="url", errors="ignore")
         tl = {"term_id": lambda v, r: term_url(v)}
@@ -423,7 +428,7 @@ def _bio(runs: list[tuple[Path, dict[str, Any]]]) -> tuple[dict[str, str], list[
                           "WikiPathways", tl) if len(path) else ""))
         else:
             hpa = terms
-            panels["pathways"] += head + '<p class="note">No enrichment was run (fewer than 2 genes).</p>'
+            panels["pathways"] += head + '<p class="note">No enrichment is available (fewer than 2 genes, or g:Profiler was unavailable: see the warnings).</p>'
         tis = head
         if g["expr"]:
             x = s.get("expression") or {}
@@ -435,7 +440,7 @@ def _bio(runs: list[tuple[Path, dict[str, Any]]]) -> tuple[dict[str, str], list[
                     "<code>genor setup genes --yes</code> and rerun <code>genor genes run</code>.</p>")
         if g["cells"]:
             c = s.get("cell_types") or {}
-            tis += (f"<h4>Expression in single-cell types</h4><p>nTPM of {e(str(c.get('n_genes_matched')))} mapped genes in "
+            tis += (f"<h4>Expression in single-cell types</h4><p>{e(g['cells']['unit'])} of {e(str(c.get('n_genes_matched')))} mapped genes in "
                     f"{e(str(c.get('n_cell_types')))} cell types ({e(str(c.get('source') or 'Human Protein Atlas single cell type data'))}). "
                     "Descriptive expression, not a test of enrichment. Gene names open the Human Protein Atlas.</p>"
                     f'<div class="viz" data-viz="heat" data-src="cells" data-run="{n}"></div>')
@@ -515,6 +520,6 @@ def render(runs: list[tuple[Path, dict[str, Any]]], out_dir: Path, title: str, c
         "__TITLE__": e(title), "__META__": e(meta), "__VERSION__": e(__version__), "__NOTICE__": e(RESEARCH_USE_NOTICE),
         "__NAV__": "".join(f'<button type="button" role="tab" data-tab="{i}">{e(t)}</button>' for i, t, _ in panels),
         "__PANELS__": "\n".join(f'<section class="panel" id="{i}"><h2>{e(t)}</h2>{b}</section>' for i, t, b in panels),
-        "__DATA__": json.dumps(_jsonable({"genes": data}), allow_nan=False, default=str).replace("</", "<\\/"),
+        "__DATA__": json.dumps(_jsonable({"genes": data}), allow_nan=False, default=str).replace("<", "\\u003c"),
     }
     return re.sub("|".join(fill), lambda mo: fill[mo.group(0)], page)

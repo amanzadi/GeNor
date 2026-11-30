@@ -52,7 +52,7 @@ PoPS, FUMA-style eQTL / chromatin-interaction mapping, DEPICT. Say so when asked
    variant, distance, number of protein-coding genes in the window), `network.tsv` (STRING),
    `enrichment.tsv` (g:Profiler) and, when the GTEx table is installed, `expression.tsv` (median TPM
    in 54 tissues) and, when the Human Protein Atlas single-cell table is installed, `cells.tsv`
-   (nTPM in 81 cell types, same layout; the summary has `cell_types`). Add the run directory to `genor report build` to get the Genes, Network, Pathways
+   (nCPM in 154 cell types, same layout; the summary has `cell_types` with its `unit`). Add the run directory to `genor report build` to get the Genes, Network, Pathways
    and Tissues & cells tabs. The steps below give finer control and other evidence.
 1. Loci: `genor clump run runs/bmi --preset loci --out runs/clump_bmi --json`.
 2. Positional mapping per locus (region up to 5 Mb; use the trait's build):
@@ -107,7 +107,7 @@ PoPS, FUMA-style eQTL / chromatin-interaction mapping, DEPICT. Say so when asked
 | `genes run` loci | 50 with the smallest p (`--top`) | One Ensembl request per locus. |
 | `genes run` build | the clumped trait's build (`--build` to override) | Positions must match the Ensembl server queried. |
 | Tissue expression | GTEx v8 median TPM, shown as is | GeNor computes no tissue-enrichment statistic from it; for a test use MAGMA gene-property. |
-| Cell-type expression | Human Protein Atlas v23 single-cell type nTPM, shown as is | Descriptive only (CC BY-SA 3.0 data; cite Karlsson et al. 2021). It covers the cell types HPA sampled, not all cell types. |
+| Cell-type expression | Human Protein Atlas v25 single-cell type nCPM, shown as is | Descriptive only (CC BY 4.0 data; cite Karlsson et al. 2021). It covers the cell types HPA sampled, not all cell types. |
 
 Citations: MAGMA (de Leeuw et al. 2015) is recorded in MAGMA run manifests, and `genes run` records
 Ensembl, STRING, g:Profiler, GTEx and the Human Protein Atlas with the versions it saw. The `lookup` commands do not create
@@ -162,6 +162,8 @@ Details: [references/magma.md](references/magma.md),
 | `bad_param` | `magma sets` without `--set-annot` or `--covar` | Give one. |
 | `region_too_large` | Region > 5 Mb for `lookup genes` | Split it. |
 | `too_many` | > 200 rsIDs to VEP, or > 500 genes to STRING | Batch the calls. |
+| `network_unavailable` | STRING failed during `genes run` (serious); the run still finished without `network.tsv` | Rerun later; say in the answer that no network was drawn. |
+| `enrichment_unavailable` | g:Profiler failed during `genes run` (serious); the run still finished without `enrichment.tsv` | Rerun later; do not describe pathways from this run. |
 | `remote_unavailable` | Service down / 5xx after 3 retries | Retry later; report it. The GRCh37 Ensembl mirror is less reliable than GRCh38. |
 | `remote_bad_request` | API rejected the query | Check IDs and parameters. |
 | `needs_user_decision` (`genes run`) | Build of the loci unknown | Ask the user, pass `--build`. |
@@ -173,7 +175,7 @@ Details: [references/magma.md](references/magma.md),
 | `enrichment_default_background` | No `--background` given | Ask the user which background to use and rerun. |
 | `enrichment_truncated`, `network_truncated` | More than 100 terms / 300 edges | The most significant terms are kept; narrow `--sources` or raise `--required-score`. |
 | `gtex_not_installed` | No GTEx table | Ask the user, then `genor setup genes --yes` (6.6 MB) and rerun. |
-| `hpa_cells_not_installed` | No Human Protein Atlas single-cell table | Ask the user, then `genor setup genes --yes` (8.5 MB download, 74 MB on disk) and rerun. |
+| `hpa_cells_not_installed` | No Human Protein Atlas single-cell table | Ask the user, then `genor setup genes --yes` (16.3 MB download, 149 MB on disk) and rerun. |
 
 ## What not to conclude
 

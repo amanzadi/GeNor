@@ -720,27 +720,39 @@ def genes_run(out: Path, *, loci: Path | None = None, gene: list[str] | None = N
                                    "build": build if loci else None, "n_loci": len(table) if loci else None,
                                    "n_genes": len(names), "genes": names[:60]}
         if len(names) >= 2:
-            net = S.string_network(names, required_score=required_score)
-            pd.DataFrame(net["edges"], columns=["a", "b", "score"]).to_csv(
-                run.output("network", run.path("network.tsv")), sep="\t", index=False)
-            summary["network"] = {"string_version": net["string_version"], "required_score": required_score,
-                                  "n_edges": net["n_edges"], "ppi_enrichment": net["ppi_enrichment"]}
-            if net["n_edges"] > len(net["edges"]):
-                run.warn("network_truncated", f"STRING returned {net['n_edges']} edges; the first "
-                         f"{len(net['edges'])} are kept.", "info")
+            try:
+                net = S.string_network(names, required_score=required_score)
+            except GenorError as err:
+                run.warn("network_unavailable", f"The STRING network could not be fetched ({err.code}: {err}). "
+                         "Rerun later.", "serious")
+            else:
+                pd.DataFrame(net["edges"], columns=["a", "b", "score"]).to_csv(
+                    run.output("network", run.path("network.tsv")), sep="\t", index=False)
+                summary["network"] = {"string_version": net["string_version"], "required_score": required_score,
+                                      "n_edges": net["n_edges"], "ppi_enrichment": net["ppi_enrichment"]}
+                if net["n_edges"] > len(net["edges"]):
+                    run.warn("network_truncated", f"STRING returned {net['n_edges']} edges; the first "
+                             f"{len(net['edges'])} are kept.", "info")
+                run.cite("string")
             bg = Path(background).read_text().split() if background else None
-            enr = S.gprofiler(names, bg, sources)
-            pd.DataFrame(enr["terms"], columns=["source", "term_id", "name", "p_value", "term_size",
-                                                "intersection_size"]).to_csv(
-                run.output("enrichment", run.path("enrichment.tsv")), sep="\t", index=False)
-            summary["enrichment"] = {k: enr[k] for k in ("n_terms", "gprofiler_version", "background")}
-            summary["enrichment"]["top"] = [{k: t[k] for k in ("source", "name", "p_value")}
-                                            for t in enr["terms"][:10]]
-            if enr["n_terms"] > len(enr["terms"]):
-                run.warn("enrichment_truncated", f"g:Profiler returned {enr['n_terms']} terms; the "
-                         f"{len(enr['terms'])} with the smallest p-values are kept.", "info")
-            run.cite("string", "gprofiler")
-            if not bg:
+            try:
+                enr = S.gprofiler(names, bg, sources)
+            except GenorError as err:
+                enr = None
+                run.warn("enrichment_unavailable", f"The g:Profiler enrichment could not be fetched ({err.code}: "
+                         f"{err}). Rerun later.", "serious")
+            if enr:
+                pd.DataFrame(enr["terms"], columns=["source", "term_id", "name", "p_value", "term_size",
+                                                    "intersection_size"]).to_csv(
+                    run.output("enrichment", run.path("enrichment.tsv")), sep="\t", index=False)
+                summary["enrichment"] = {k: enr[k] for k in ("n_terms", "gprofiler_version", "background")}
+                summary["enrichment"]["top"] = [{k: t[k] for k in ("source", "name", "p_value")}
+                                                for t in enr["terms"][:10]]
+                if enr["n_terms"] > len(enr["terms"]):
+                    run.warn("enrichment_truncated", f"g:Profiler returned {enr['n_terms']} terms; the "
+                             f"{len(enr['terms'])} with the smallest p-values are kept.", "info")
+                run.cite("gprofiler")
+            if enr and not bg:
                 run.warn("enrichment_default_background", "Enrichment used all annotated genes as background, "
                          "which is usually too broad for genes taken from GWAS loci. Ask the user for a "
                          "background (--background).", "warning")
@@ -761,11 +773,12 @@ def genes_run(out: Path, *, loci: Path | None = None, gene: list[str] | None = N
             cells.to_csv(run.output("cells", run.path("cells.tsv")), sep="\t")
             run.add_refdata("hpa-single-cell-type", **refdata.info_for_manifest("hpa-single-cell-type"))
             run.cite("hpa-single-cell")
-            summary["cell_types"] = {"source": "Human Protein Atlas v23 single-cell type nTPM",
+            unit = cells.attrs["unit"]
+            summary["cell_types"] = {"source": f"Human Protein Atlas v25 single-cell type {unit}", "unit": unit,
                                      "n_genes_matched": len(cells), "n_cell_types": cells.shape[1]}
         else:
             run.warn("hpa_cells_not_installed", "No cell-type expression table: the Human Protein Atlas "
-                     "single-cell type dataset (8.5 MB download, 74 MB on disk) is not installed. Ask the "
+                     "single-cell type dataset (16.3 MB download, 149 MB on disk) is not installed. Ask the "
                      "user, then: genor setup genes --yes", "info")
         run.summary = summary
         run.next_steps = [f"genor report build {run.dir} <other run dirs> --out report.md"]

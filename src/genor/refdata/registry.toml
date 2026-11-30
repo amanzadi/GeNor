@@ -177,14 +177,14 @@ provides = ["genes.expression"]
 citation = "gtex"
 
 [hpa-single-cell-type]
-description = "Human Protein Atlas v23 single-cell type RNA expression (nTPM) for 20,082 genes in 81 cell types (cell-type expression of mapped genes in genor genes run)"
-url = "https://v23.proteinatlas.org/download/rna_single_cell_type.tsv.zip"
-hash = "sha256:f2a3d78fde72902dc8dde79689f512b972b7863160d1cd45382a7bd27e6349c2"
-size = 8537360
-disk = 74101573
+description = "Human Protein Atlas v25 single-cell type RNA expression (nCPM) for 20,162 genes in 154 cell types (cell-type expression of mapped genes in genor genes run)"
+url = "https://v25.proteinatlas.org/download/tsv/rna_single_cell_type.tsv.zip"
+hash = "sha256:2ddd3d90fb050a8efea508792ba7741c510fb5aa3d89f352aab99794ec2c9d64"
+size = 16346850
+disk = 148795332
 build = "any (Ensembl gene IDs)"
 ancestry = "any"
-licence = "Human Protein Atlas v23: Creative Commons Attribution-ShareAlike 3.0 International (https://v23.proteinatlas.org/about/licence); cite Karlsson et al. 2021"
+licence = "Human Protein Atlas v25: Creative Commons Attribution 4.0 International (https://v25.proteinatlas.org/about/licence); cite Karlsson et al. 2021"
 unpack = "zip"
 filename = "rna_single_cell_type.tsv"
 provides = ["genes.cell_types"]

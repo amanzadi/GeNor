@@ -6,8 +6,8 @@
 <meta name="generator" content="GeNor __VERSION__">
 <title>__TITLE__</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a1020'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-family='-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif' font-size='34' font-weight='800' letter-spacing='-1.5' fill='%23f8fafc'%3EG%3Ctspan fill='%235eead4'%3EN%3C/tspan%3E%3C/text%3E%3C/svg%3E">
-<script>/* theme before first paint: light unless the reader chose dark (or ?theme=dark) */
-try{var t=new URLSearchParams(location.search).get("theme")||localStorage.getItem("genor-theme");if(t==="dark")document.documentElement.setAttribute("data-theme","dark");}catch(e){}</script>
+<script>/* theme before first paint: light unless the reader chose dark */
+try{var t=localStorage.getItem("genor-theme");if(t==="dark")document.documentElement.setAttribute("data-theme","dark");}catch(e){}</script>
 <style>
 /* VOICE work: a lab report read on screen and printed
    IDEA the GeNor banner is the masthead; the report is the page beneath it
@@ -187,7 +187,7 @@ function hover(el,text){el.addEventListener("pointermove",function(e){tip.textCo
 var tabs=[].slice.call(document.querySelectorAll("nav.tabs button"));
 function show(id){tabs.forEach(function(b){b.setAttribute("aria-selected",b.dataset.tab===id);});
   [].forEach.call(document.querySelectorAll(".panel"),function(p){p.classList.toggle("on",p.id===id);});
-  try{history.replaceState(null,"",location.pathname+location.search+"#tab-"+id);}catch(e){}}
+  try{history.replaceState(null,"",location.pathname+"#tab-"+id);}catch(e){}}
 tabs.forEach(function(b){b.addEventListener("click",function(){show(b.dataset.tab);scrollTo(0,0);});});
 var want=location.hash.replace(/^#tab-/,"");  /* "#tab-x" matches no element id, so the browser does not scroll past the banner */
 show(tabs.some(function(b){return b.dataset.tab===want;})?want:tabs[0].dataset.tab);
@@ -285,7 +285,7 @@ function network(box,g){
 
 /* ---- expression heatmap (GTEx tissues or HPA cell types): log2(value+1), one-hue sequential ramp */
 function heat(box,x,kind){
-  var cols=kind==="cells"?x.cell_types:x.tissues,vals=kind==="cells"?x.ntpm:x.tpm,unit=kind==="cells"?"nTPM":"TPM",urls=x.urls||[];
+  var cols=kind==="cells"?x.cell_types:x.tissues,vals=kind==="cells"?x.ntpm:x.tpm,unit=kind==="cells"?(x.unit||"nTPM"):"TPM",urls=x.urls||[];
   var P=pal(),ramp=P.ramp,ink=P.ink,ink2=P.ink2,surf=P.surf;
   var longest=Math.max.apply(null,cols.map(function(t){return Math.min(32,t.length);}));
   var C=15,GAP=1,LEFT=120,TOP=Math.max(60,Math.round(20+4.9*longest)),nr=x.genes.length,nc=cols.length,W=LEFT+nc*(C+GAP)+70,H=TOP+nr*(C+GAP)+46;

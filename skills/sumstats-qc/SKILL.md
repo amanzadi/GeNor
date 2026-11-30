@@ -131,7 +131,7 @@ Rough reading (details and formulas in [references/qc-metrics.md](references/qc-
 Warnings: `alleles_from_id` (serious: alleles parsed from IDs like 1:123:A:G as REF:ALT with ALT
 as effect; confirm with the README), `position_from_id`, `p_z_inconsistent` (serious: P and
 beta/SE disagree; SE on another scale or P GC-corrected), `build_unknown`, `build_conflict`,
-`n_missing`, `ancestry_unknown`, `qc_removed_many` (serious: >30% removed; usually a mis-mapped
+`n_missing`, `ancestry_unknown`, `qc_removed_many` (serious: 30% to 50% removed; above 50% only `qc_large_loss` fires; usually a mis-mapped
 frequency or INFO column), `inflation_high`, `deflation`, `few_variants`, `no_eaf`, `mhc_present`,
 `nonpositive_or`, `se_from_p`, `z_recomputed`, `p_from_z`, `column_note`,
 `qc_large_loss` (serious: >50% removed, reasons with counts, largest first; also adds an `ask_user` entry: put it to the human; also raised when `--allow-large-loss` overrides the 90% error), `position_column_missing` (serious: chromosome or position column not detected; map it with `--col`), `build_from_header` (build taken from a column name like `Position_hg19`; positions could not confirm it), `liftover_many_unmapped` (>5% did not map), `p_underflow` (P below 1e-308 read as 0; set to 1e-300).

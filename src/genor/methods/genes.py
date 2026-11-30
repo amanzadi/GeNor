@@ -14,6 +14,7 @@ from typing import Any
 
 import pandas as pd
 
+from genor.errors import GenorError
 from genor.lookup import services as S
 
 
@@ -57,10 +58,22 @@ def gtex_expression(gct: Path, genes: pd.DataFrame) -> pd.DataFrame:
 
 
 def hpa_cell_types(tsv: Path, genes: pd.DataFrame) -> pd.DataFrame:
-    """nTPM per cell type (Human Protein Atlas single-cell type table) for the genes, matched on
-    Ensembl ID, else on symbol. Index: gene symbol; columns: cell types."""
-    h = pd.read_csv(tsv, sep="\t", usecols=["Gene", "Gene name", "Cell type", "nTPM"])
-    wide = h.pivot_table(index=["Gene", "Gene name"], columns="Cell type", values="nTPM", aggfunc="first")
+    """Expression per cell type (Human Protein Atlas single-cell type table) for the genes, matched on
+    Ensembl ID, else on symbol. Index: gene symbol; columns: cell types. ``attrs["unit"]`` is the
+    value column of the file (nCPM from v24 on, nTPM before)."""
+    head = pd.read_csv(tsv, sep="\t", nrows=0).columns
+    unit = next((u for u in ("nCPM", "nTPM") if u in head), None)
+    if unit is None or not {"Gene", "Gene name", "Cell type"} <= set(head):
+        raise GenorError(f"{tsv} has no Gene / Gene name / Cell type / nCPM (or nTPM) columns", code="refdata_corrupt",
+                         hint="Fetch the dataset again: genor refdata fetch hpa-single-cell-type")
+    ids, syms = set(genes["gene_id"].dropna()), set(genes["gene"].dropna())
+    keep, types = [], set()
+    for ch in pd.read_csv(tsv, sep="\t", usecols=["Gene", "Gene name", "Cell type", unit], chunksize=500_000):
+        types |= set(ch["Cell type"].unique())  # every cell type stays a column, as when the whole table is pivoted
+        keep.append(ch[ch["Gene"].isin(ids) | ch["Gene name"].isin(syms)])
+    h = pd.concat(keep)
+    wide = h.pivot_table(index=["Gene", "Gene name"], columns="Cell type", values=unit, aggfunc="first")
+    wide = wide.reindex(columns=sorted(types))
     by_id = wide.droplevel("Gene name")
     by_sym = wide.droplevel("Gene")
     by_sym = by_sym[~by_sym.index.duplicated()]
@@ -70,4 +83,6 @@ def hpa_cell_types(tsv: Path, genes: pd.DataFrame) -> pd.DataFrame:
             out[r["gene"]] = by_id.loc[r["gene_id"]]
         elif r["gene"] in by_sym.index:
             out[r["gene"]] = by_sym.loc[r["gene"]]
-    return pd.DataFrame(out).T.rename_axis("gene") if out else pd.DataFrame(columns=wide.columns).rename_axis("gene")
+    res = pd.DataFrame(out).T.rename_axis("gene") if out else pd.DataFrame(columns=wide.columns).rename_axis("gene")
+    res.attrs["unit"] = unit
+    return res

@@ -19,7 +19,8 @@ from .test_mcp_and_lookups import _transport
 # ---------------------------------------------------------------- setup
 
 
-def test_setup_plan_counts_shared_items_once():
+def test_setup_plan_counts_shared_items_once(monkeypatch):
+    monkeypatch.setattr(backends, "find", lambda *a, **k: None)  # plink2 may be on this machine
     p = bundles.setup(["clump-eur", "clump-eas"])
     names = [i["name"] for i in p["to_install"]]
     assert names == ["plink2", "g1000-eur", "g1000-eas"]          # PLINK 2 once, not per panel
@@ -115,10 +116,34 @@ def test_genes_from_symbols_and_report(loaded_pair, gtex, tmp_path, monkeypatch)
     assert "simulated example data" in page              # the loaded trait is the bundled example
     assert "T </script><b>x" not in page and "T &lt;/script&gt;&lt;b&gt;x" in page
     assert str(tmp_path) not in page                      # no local folder names in a file meant for sharing
-    data = json.loads(re.search(r'id="genor-data">(.*?)</script>', page, re.S).group(1).replace("<\\/", "</"))
+    assert str(tmp_path) not in (tmp_path / "report.md").read_text()
+    data = json.loads(re.search(r'id="genor-data">(.*?)</script>', page, re.S).group(1))
     g = data["genes"][0]
     assert g["expr"]["genes"] == ["PCSK9", "LDLR", "APOB"] and g["expr"]["tpm"][2] == [900.0, 0.0]
     assert len(g["edges"]) == s["network"]["n_edges"] and g["terms"]
+
+
+def test_remote_outage_keeps_the_gene_step(tmp_path, monkeypatch):
+    import httpx
+
+    ok = _transport()
+    monkeypatch.setattr(H, "TRANSPORT", httpx.MockTransport(
+        lambda req: httpx.Response(500) if req.url.host == "biit.cs.ut.ee" else ok.handle_request(req)))
+    run = tmp_path / "genes"
+    r = genes_run(run, gene=["PCSK9", "LDLR", "APOB"])
+    w = {x["code"]: x for x in r["warnings"]}
+    assert r["status"] == "ok" and w["enrichment_unavailable"]["severity"] == "serious"
+    assert "remote_unavailable" in w["enrichment_unavailable"]["message"] and "network_unavailable" not in w
+    assert "enrichment" not in r["summary"] and r["summary"]["network"]["n_edges"] >= 1
+    assert not (run / "enrichment.tsv").exists()
+    report_build([run], tmp_path / "report.md")                 # the report copes without enrichment.tsv
+    assert "No enrichment is available" in (tmp_path / "report.html").read_text()
+    monkeypatch.setattr(H, "TRANSPORT", httpx.MockTransport(
+        lambda req: httpx.Response(500) if "string-db" in req.url.host else ok.handle_request(req)))
+    r = genes_run(tmp_path / "g2", gene=["PCSK9", "LDLR", "APOB"])
+    assert r["status"] == "ok" and "network_unavailable" in {x["code"] for x in r["warnings"]} and "network" not in r["summary"]
+    report_build([tmp_path / "g2"], tmp_path / "report2.md")
+    assert "No network is available" in (tmp_path / "report2.html").read_text()
 
 
 def test_genes_from_loci_flags_simulated_data(loaded_pair, tmp_path, monkeypatch):
@@ -140,6 +165,8 @@ def test_report_links_themes_and_cell_types(gtex, tmp_path, monkeypatch):
     monkeypatch.setattr(H, "TRANSPORT", _transport())
     run = tmp_path / "genes"
     genes_run(run, gene=["PCSK9", "LDLR", "APOB"])
+    with (run / "genes.tsv").open("a") as f:
+        f.write("\t\n")                                  # a locus with no gene nearby
     # stand-in for the cell-type table another command writes
     (run / "cells.tsv").write_text("gene\tHepatocytes\tT-cells\nPCSK9\t120.5\t0.2\nLDLR\t30\t4\nAPOB\t900\t0\n")
     m = json.loads((run / "manifest.json").read_text())
@@ -151,11 +178,12 @@ def test_report_links_themes_and_cell_types(gtex, tmp_path, monkeypatch):
     # both themes: favicon, inlined banner recoloured by CSS, a toggle, dark variables kept off the printout
     assert 'rel="icon" href="data:image/svg+xml,' in page and '<svg class="banner"' in page
     assert 'id="theme"' in page and "@media screen{:root[data-theme=dark]" in page and "--bn-nor:#0f766e" in page
-    data = json.loads(re.search(r'id="genor-data">(.*?)</script>', page, re.S).group(1).replace("<\\/", "</"))
+    data = json.loads(re.search(r'id="genor-data">(.*?)</script>', page, re.S).group(1))
     g = data["genes"][0]
     assert g["cells"]["cell_types"] == ["Hepatocytes", "T-cells"] and g["cells"]["ntpm"][2] == [900.0, 0.0]
     assert g["expr"]["urls"][0] == "https://gtexportal.org/home/gene/PCSK9"
     assert g["string"].startswith("https://string-db.org/cgi/network?species=9606&identifiers=PCSK9%0dLDLR")
+    assert "nan" not in g["string"] and "nan" not in g["links"]
     assert 'data-src="cells"' in page and "not a test of enrichment" in page
 
     # links are built from escaped values, open in a new tab, and only for ids we recognise

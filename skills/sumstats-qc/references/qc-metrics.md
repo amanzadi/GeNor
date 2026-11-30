@@ -4,7 +4,7 @@ All metrics are computed after filtering, on the rows that are saved.
 
 | Field | Definition | How to read it |
 |---|---|---|
-| `n_input`, `n_output` | rows before / after QC | A drop over 30% raises `qc_removed_many`. |
+| `n_input`, `n_output` | rows before / after QC | A drop of 30% to 50% raises `qc_removed_many`; above 50%, `qc_large_loss`. |
 | `removed.bad_p` | P missing or outside (0, 1] | A few are normal; many suggest P is -log10 P (map it as `neg_log10_p`). |
 | `removed.bad_se` | SE <= 0 or missing | |
 | `removed.bad_beta` | non-finite beta | |

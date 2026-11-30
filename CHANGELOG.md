@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1 (unreleased)
+## 0.1.1 (2026-11-30)
 
 - `genor setup`: choose what to install, with licences, download and on-disk sizes; shared items
   counted once; installs only with `--yes`; refuses when the disk is too small. European reference
@@ -13,12 +13,16 @@
   `no_ldscores_for_ancestry`).
 - `genor genes run`: nearest protein-coding gene per locus, STRING network, g:Profiler enrichment,
   GTEx v8 tissue expression and Human Protein Atlas single-cell-type expression in one run
-  directory. g:Profiler terms are now sorted by p-value.
+  directory. g:Profiler terms are now sorted by p-value. If STRING or g:Profiler is down, the run
+  still finishes with a serious warning (`network_unavailable`, `enrichment_unavailable`) and the
+  parts that worked. Cell-type expression comes from Human Protein Atlas v25 (nCPM, 154 cell
+  types), which is under CC BY 4.0.
 - HTML report rebuilt: one self-contained file with the GeNor banner and favicon, light theme by
   default and a dark theme, tabs (overview, methods, results, genes, interactive network, pathways,
   tissues and cells, caveats, files, references), sortable tables with CSV download, figure
   downloads, links to Ensembl, dbSNP, QuickGO, Reactome, KEGG, STRING, GTEx, the Human Protein Atlas
-  and DOIs, and Save as PDF. File names instead of full paths, also in the STROBE-MR checklist.
+  and DOIs, and Save as PDF. File names instead of full paths, also in the STROBE-MR checklist and
+  in `report.md`.
 - Input safeguards: column names with a build suffix (`Position_hg19`, `BP_GRCh37`) are recognised
   (`build_from_header`); a missing chromosome or position column is flagged
   (`position_column_missing`); losing more than half of the variants in QC is a serious warning with

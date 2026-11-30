@@ -130,7 +130,7 @@ def run_qc(df: pd.DataFrame, build: str | None, *, maf: float = 0.01, info: floa
     report["min_p"] = float(d["p_value"].min()) if len(d) else None
 
     removed = report["n_input"] - report["n_output"]
-    if report["n_input"] and removed / report["n_input"] > 0.3:
+    if report["n_input"] and 0.3 < removed / report["n_input"] <= 0.5:  # above 0.5 qc_large_loss speaks
         w.add("qc_removed_many", f"QC removed {removed / report['n_input']:.0%} of variants; check "
               "column mapping and frequency/INFO scales.", "serious", removed=removed)
     _check_loss(report, w, allow_large_loss)

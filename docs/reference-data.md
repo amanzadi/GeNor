@@ -20,7 +20,7 @@ genor setup ldsc clump-eur --yes # install
 | `clump-eur` | `plink2`, `g1000-eur` | 277 MB | 1.5 GB |
 | `clump-eas` | `plink2`, `g1000-eas` | 310 MB | 1.7 GB |
 | `clump-afr`, `clump-amr`, `clump-sas` | `plink2`, `g1000-ieu` (one archive for all three) | 1.5 GB | 7.3 GB |
-| `genes` | `gtex-v8-median-tpm`, `hpa-single-cell-type` | 15 MB | 77 MB |
+| `genes` | `gtex-v8-median-tpm`, `hpa-single-cell-type` | 22 MB | 149 MB |
 | `pleio` | `pleiofdr-template`, `pleiofdr-ref-eur` (+ the pleioFDR Python package, installed by you) | 2.5 GB | 2.5 GB |
 | `magma` | nothing GeNor may download: you install MAGMA and register it | - | - |
 
@@ -57,7 +57,7 @@ SAS or other ancestries.
 | `pleiofdr-template` | 262 MB | GRCh37 | EUR | condFDR/conjFDR | precimed |
 | `pleiofdr-ref-eur` | 2.4 GB | GRCh37 | EUR | condFDR/conjFDR | precimed |
 | `gtex-v8-median-tpm` | 7 MB | - | - | `genor genes run` (tissue expression) | GTEx Portal, open access |
-| `hpa-single-cell-type` | 8.5 MB (74 MB on disk) | - | - | `genor genes run` (cell-type expression) | Human Protein Atlas v23, CC BY-SA 3.0 |
+| `hpa-single-cell-type` | 16.3 MB (149 MB on disk) | - | - | `genor genes run` (cell-type expression) | Human Protein Atlas v25, CC BY 4.0 |
 
 This table uses decimal units (1 MB = 1,000,000 bytes).
 
