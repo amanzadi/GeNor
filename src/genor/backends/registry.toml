@@ -18,7 +18,7 @@ licence = "GPL-3"
 redistributable = true
 executable = "plink2"
 version_args = ["--version"]
-provides = ["clump", "ld"]
+provides = ["clump", "ld", "finemap.susie", "coloc.susie"]
 citation = "plink2"
 [plink2.platforms.linux-x86_64-avx2]
 url = "https://s3.amazonaws.com/plink2-assets/alpha7/plink2_linux_avx2_20261107.zip"
@@ -76,10 +76,14 @@ provides = ["smr"]
 citation = "genor"
 [smr.platforms.linux-x86_64]
 url = "https://yanglab.westlake.edu.cn/software/smr/download/smr-1.4.3-linux-x86_64.zip"
+size = 81374862
+disk = 81984334
 sha256 = "ee3f1c565d4efcc4f4563e979ca5e3c4bac526c64ede9fdb1fe959911aa8e1b1"
 member = "smr-1.4.3-linux-x86_64/smr"
 [smr.platforms.darwin-arm64]
 url = "https://yanglab.westlake.edu.cn/software/smr/download/smr-1.4.3-macOS-arm64.zip"
+size = 1340853
+disk = 3535536
 sha256 = "ae67d4e964ccb27d394552d4b551027035ca3f0a2696fa6bc6f0be18a22ce749"
 member = "smr-1.4.3-macOS-arm64/smr"
 

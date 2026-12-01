@@ -40,8 +40,8 @@ ldsc_app = typer.Typer(help="LD score regression: SNP heritability and genetic c
 clump_app = typer.Typer(help="LD clumping into independent loci.", no_args_is_help=True)
 mr_app = typer.Typer(help="Two-sample Mendelian randomisation with STROBE-MR report.", no_args_is_help=True)
 pleio_app = typer.Typer(help="condFDR / conjFDR with pleioFDR (Python port).", no_args_is_help=True)
-finemap_app = typer.Typer(help="Fine-mapping (ABF, single causal variant).", no_args_is_help=True)
-coloc_app = typer.Typer(help="Colocalisation (coloc ABF).", no_args_is_help=True)
+finemap_app = typer.Typer(help="Fine-mapping (ABF, single causal variant; SuSiE-RSS, several).", no_args_is_help=True)
+coloc_app = typer.Typer(help="Colocalisation (coloc ABF; coloc-SuSiE).", no_args_is_help=True)
 magma_app = typer.Typer(help="MAGMA gene / gene-set / gene-property analysis (user-installed MAGMA).", no_args_is_help=True)
 genes_app = typer.Typer(help="Loci to genes, then STRING network, g:Profiler enrichment and GTEx expression.", no_args_is_help=True)
 lookup_app = typer.Typer(help="Open Targets, Ensembl, STRING and g:Profiler lookups.", no_args_is_help=True)
@@ -158,6 +158,16 @@ def example(out: Annotated[Path, typer.Option("--out", "-o")] = Path("genor_exam
     from genor.commands import example as ex
 
     emit(ex(out))
+
+
+@app.command()
+def plan(paths: Annotated[list[Path], typer.Argument(
+        help="Loaded trait directories (genor sumstats load --out), optionally earlier run directories.")]) -> None:
+    """Plan before running: what each analysis needs, what is blocked and why, MR direction options,
+    and the questions to put to the user. Runs nothing and downloads nothing."""
+    from genor.commands import plan as f
+
+    emit(f(paths))
 
 
 @app.command()
@@ -360,6 +370,43 @@ def coloc_abf(trait1: Path, trait2: Path, out: Out = None,
 
     emit(f(trait1, trait2, _out(out, f"coloc_{trait1.name}_{trait2.name}"), region=region, lead=lead,
            window_kb=window_kb, p1=p1, p2=p2, p12=p12))
+
+
+_L = Annotated[int, typer.Option("--L", help="Maximum number of causal signals (SuSiE L)")]
+_COV = Annotated[float, typer.Option(help="Credible set coverage")]
+_MAC = Annotated[float, typer.Option(help="Minimum purity (min |r|) to report a credible set")]
+_PANEL = Annotated[str | None, typer.Option(help="LD panel (default: from the trait's ancestry)")]
+
+
+@finemap_app.command("susie")
+def finemap_susie(trait: Path, out: Out = None,
+                  region: Annotated[str | None, typer.Option(help="chr:start-end")] = None,
+                  lead: Annotated[str | None, typer.Option(help="Lead variant ID; region = lead +/- window")] = None,
+                  window_kb: Annotated[int, typer.Option()] = 500, L: _L = 10, coverage: _COV = 0.95,
+                  min_abs_corr: _MAC = 0.5, panel: _PANEL = None) -> None:
+    """SuSiE-RSS fine-mapping (several causal variants) with LD from the 1000 Genomes panel."""
+    from genor.commands import finemap_susie as f
+
+    emit(f(trait, _out(out, f"susie_{trait.name}_{lead or region}".replace(":", "_")), region=region,
+           lead=lead, window_kb=window_kb, L=L, coverage=coverage, min_abs_corr=min_abs_corr, panel=panel))
+
+
+@coloc_app.command("susie")
+def coloc_susie(trait1: Path, trait2: Path, out: Out = None,
+                region: Annotated[str | None, typer.Option()] = None,
+                lead: Annotated[str | None, typer.Option()] = None,
+                window_kb: Annotated[int, typer.Option()] = 500, L: _L = 10, coverage: _COV = 0.95,
+                min_abs_corr: _MAC = 0.5,
+                p1: Annotated[float, typer.Option()] = 1e-4,
+                p2: Annotated[float, typer.Option()] = 1e-4,
+                p12: Annotated[float, typer.Option(help="coloc.susie default 5e-6 (coloc abf uses 1e-5)")] = 5e-6,
+                panel: _PANEL = None) -> None:
+    """coloc-SuSiE: colocalise every pair of SuSiE credible sets of two traits."""
+    from genor.commands import coloc_susie as f
+
+    emit(f(trait1, trait2, _out(out, f"colocsusie_{trait1.name}_{trait2.name}"), region=region, lead=lead,
+           window_kb=window_kb, L=L, coverage=coverage, min_abs_corr=min_abs_corr, p1=p1, p2=p2, p12=p12,
+           panel=panel))
 
 
 # ---------------------------------------------------------------- MAGMA

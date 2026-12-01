@@ -71,7 +71,7 @@ GeNor's maintainers saw on 2026-11-25. The SHA-256 seen is recorded in each run'
 |---|---|---|---|
 | `plink2` (alpha 7, 2026-11-07) | downloaded by GeNor, SHA-256 pinned | Linux x86-64 (AVX2 or generic), macOS arm64 / x86-64 | clumping |
 | `gcta` (1.95.4) | downloaded, pinned | Linux x86-64, macOS arm64 | (COJO, roadmap) |
-| `smr` (1.4.3) | downloaded, pinned | Linux x86-64, macOS arm64 | (SMR, roadmap) |
+| `smr` (1.4.3) | downloaded, pinned | Linux x86-64, macOS arm64 | (SMR, on hold: see the roadmap) |
 | `magma` | user installs (licence forbids redistribution) | any | `genor magma` |
 | `pleiofdr` | Python package, pinned git commit, Python ≥ 3.13 | any | `genor pleio` |
 

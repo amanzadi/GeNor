@@ -28,6 +28,13 @@ Copy the bundled simulated GWAS pair (BMI_sim, MDD_sim) for tests and walkthroug
 
 - `--out`, `-o`:  (default: `genor_example`)
 
+### `genor plan`
+
+Plan before running: what each analysis needs, what is blocked and why, MR direction options,
+and the questions to put to the user. Runs nothing and downloads nothing.
+
+- `PATHS` (one or more)
+
 ### `genor runs`
 
 List run directories under the current directory.
@@ -180,7 +187,7 @@ condFDR (trait1 conditional on trait2) or conjFDR (shared loci).
 
 ## `genor finemap`
 
-Fine-mapping (ABF, single causal variant).
+Fine-mapping (ABF, single causal variant; SuSiE-RSS, several).
 
 ### `genor finemap abf`
 
@@ -194,9 +201,23 @@ Wakefield ABF fine-mapping with a credible set.
 - `--p1`: Prior per variant (default: `0.0001`)
 - `--level`: Credible set level (default: `0.95`)
 
+### `genor finemap susie`
+
+SuSiE-RSS fine-mapping (several causal variants) with LD from the 1000 Genomes panel.
+
+- `TRAIT`
+- `--out`, `-o`: Run directory to write (created).
+- `--region`: chr:start-end
+- `--lead`: Lead variant ID; region = lead +/- window
+- `--window-kb`:  (default: `500`)
+- `--L`: Maximum number of causal signals (SuSiE L) (default: `10`)
+- `--coverage`: Credible set coverage (default: `0.95`)
+- `--min-abs-corr`: Minimum purity (min |r|) to report a credible set (default: `0.5`)
+- `--panel`: LD panel (default: from the trait's ancestry)
+
 ## `genor coloc`
 
-Colocalisation (coloc ABF).
+Colocalisation (coloc ABF; coloc-SuSiE).
 
 ### `genor coloc abf`
 
@@ -211,6 +232,24 @@ Colocalisation of two traits in a region (coloc.abf).
 - `--p1`:  (default: `0.0001`)
 - `--p2`:  (default: `0.0001`)
 - `--p12`:  (default: `1e-05`)
+
+### `genor coloc susie`
+
+coloc-SuSiE: colocalise every pair of SuSiE credible sets of two traits.
+
+- `TRAIT1`
+- `TRAIT2`
+- `--out`, `-o`: Run directory to write (created).
+- `--region`: 
+- `--lead`: 
+- `--window-kb`:  (default: `500`)
+- `--L`: Maximum number of causal signals (SuSiE L) (default: `10`)
+- `--coverage`: Credible set coverage (default: `0.95`)
+- `--min-abs-corr`: Minimum purity (min |r|) to report a credible set (default: `0.5`)
+- `--p1`:  (default: `0.0001`)
+- `--p2`:  (default: `0.0001`)
+- `--p12`: coloc.susie default 5e-6 (coloc abf uses 1e-5) (default: `5e-06`)
+- `--panel`: LD panel (default: from the trait's ancestry)
 
 ## `genor magma`
 

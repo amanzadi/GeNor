@@ -65,7 +65,7 @@ not reproduce that plot.)
 
 | Assumption | Failure mode | Effect |
 |---|---|---|
-| At most one causal variant per trait | Two signals in either trait | H3 favoured wrongly, or H4 driven by a secondary signal. Use single-signal windows or coloc-SuSiE (not in GeNor). |
+| At most one causal variant per trait | Two signals in either trait | H3 favoured wrongly, or H4 driven by a secondary signal. Use single-signal windows or coloc-SuSiE (`genor coloc susie`). |
 | Same variants measured in both | One study imputed to a different panel; QTL file restricted to significant pairs | Missing causal variant -> lower PP.H4; `coloc_too_few`. |
 | Same LD in both samples | Different ancestries | Unreliable; do not run cross-ancestry coloc. |
 | Correct priors | Defaults not suitable | Run sensitivity. |
@@ -77,6 +77,6 @@ not reproduce that plot.)
 - Wallace C. Eliciting priors and relaxing the single causal variant assumption in colocalisation
   analyses. PLoS Genet 2020;16:e1008720 (p12 = 5e-6 recommendation).
 - Wallace C. A more accurate method for colocalisation analysis allowing for multiple causal
-  variants. PLoS Genet 2021;17:e1009440 (coloc-SuSiE; not in GeNor).
+  variants. PLoS Genet 2021;17:e1009440 (coloc-SuSiE; `genor coloc susie`).
 - Hormozdiari F, et al. Colocalization of GWAS and eQTL signals detects target genes. Am J Hum
   Genet 2016;99:1245-1260 (eCAVIAR; appears in Open Targets results as CLPP).

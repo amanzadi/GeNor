@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Amir H. Amanzadi
 
-"""Figures: Manhattan, QQ, MR scatter / forest / funnel / leave-one-out."""
+"""Figures: Manhattan, QQ, MR scatter / forest / funnel / leave-one-out, SuSiE locus."""
 
 from __future__ import annotations
 
@@ -126,6 +126,31 @@ def funnel(ratio: np.ndarray, ratio_se: np.ndarray, ivw: float, path: Path) -> P
     ax.set_xlabel("Wald ratio estimate")
     ax.set_ylabel("1 / SE")
     ax.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return path
+
+
+def susie_locus(d: pd.DataFrame, path: Path, title: str = "") -> Path:
+    """Locus plot for SuSiE: -log10 P and PIP by position, coloured by credible set."""
+    fig, (a1, a2) = plt.subplots(2, 1, figsize=(8, 5), sharex=True)
+    x = d["base_pair_location"].to_numpy() / 1e6
+    y = -np.log10(d["p_value"].clip(lower=1e-300).to_numpy())
+    cs = d["cs"].fillna("").astype(str).to_numpy()
+    for ax, v in ((a1, y), (a2, d["pip"].to_numpy())):
+        ax.scatter(x[cs == ""], v[cs == ""], s=6, color="#bbb", rasterized=True)
+        for i, c in enumerate(sorted(set(cs) - {""})):
+            m = cs == c
+            ax.scatter(x[m], v[m], s=14, color=plt.cm.tab10(i % 10), label=c, zorder=3)
+        ax.spines[["top", "right"]].set_visible(False)
+    a1.set_ylabel(r"$-\log_{10} P$")
+    a2.set_ylabel("PIP")
+    a2.set_ylim(-0.03, 1.03)
+    a2.set_xlabel(f"Chromosome {d['chromosome'].iloc[0]} position (Mb)")
+    if (cs != "").any():
+        a1.legend(fontsize=7, frameon=False, title="credible set", title_fontsize=7)
+    a1.set_title(title)
     fig.tight_layout()
     fig.savefig(path, dpi=150)
     plt.close(fig)

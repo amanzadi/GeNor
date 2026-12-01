@@ -121,14 +121,15 @@ genor report build runs/bmi runs/mdd runs/rg runs/mr --out report.md
 | Loci | LD clumping against 1000 Genomes with PLINK 2; EUR, EAS, AFR, AMR, SAS |
 | Mendelian randomisation | IVW, MR-Egger, weighted median, weighted/simple mode, Steiger, leave-one-out, STROBE-MR checklist |
 | Pleiotropy | condFDR / conjFDR through the pleioFDR Python port |
-| Fine-mapping, colocalisation | Wakefield ABF credible sets, coloc ABF (H0–H4) |
+| Planning | `genor plan` lists what each analysis needs and what to ask you, before anything runs |
+| Fine-mapping, colocalisation | Wakefield ABF credible sets, SuSiE-RSS, coloc ABF (H0–H4), coloc-SuSiE |
 | Gene analysis | MAGMA gene, gene-set, gene-property (user-installed MAGMA) |
 | Genes, networks, pathways, tissues | nearest protein-coding gene per locus, STRING, g:Profiler, GTEx v8 tissue and Human Protein Atlas cell-type expression (`genor genes run`) |
 | Lookups | Open Targets Platform, Ensembl VEP, STRING, g:Profiler |
 | Reports | Markdown + one self-contained HTML file (tabs, sortable tables, interactive network) with warnings, decisions and references |
 | Setup | `genor setup` shows licences and sizes, and installs what you choose |
 
-Defaults and the reasoning behind them are on the [methods page](methods.md); what is not in
+Defaults and the reasoning behind them are on the [methods page](methods/index.md); what is not in
 GeNor yet is on the [roadmap](roadmap.md).
 
 ## Where to go next

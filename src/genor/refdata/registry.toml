@@ -78,7 +78,7 @@ ancestry = "EUR"
 licence = "CC BY 4.0 (Zenodo packaging); 1000 Genomes data are open access"
 unpack = "tgz"
 prefix = "auto"
-provides = ["clump", "ld", "cojo"]
+provides = ["clump", "ld", "cojo", "finemap.susie", "coloc.susie"]
 citation = "1000g"
 
 [g1000-eas]
@@ -92,7 +92,7 @@ ancestry = "EAS"
 licence = "CC BY 4.0 (Zenodo packaging); 1000 Genomes data are open access"
 unpack = "tgz"
 prefix = "auto"
-provides = ["clump", "ld", "cojo"]
+provides = ["clump", "ld", "cojo", "finemap.susie", "coloc.susie"]
 citation = "1000g"
 
 [g1000-ieu]
@@ -108,7 +108,7 @@ panels = ["AFR", "AMR", "EAS", "EUR", "SAS"]
 licence = "No licence stated by MRC IEU; derived from 1000 Genomes Phase 3, which IGSR releases without restrictions on use (cite the 1000 Genomes Project)"
 unpack = "tgz"
 prefix = "auto"
-provides = ["clump", "ld"]
+provides = ["clump", "ld", "finemap.susie", "coloc.susie"]
 citation = "opengwas"
 
 [chain-hg19-to-hg38]

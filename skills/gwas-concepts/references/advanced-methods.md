@@ -6,13 +6,15 @@
 | Meta-analysis | Combine studies | Yes (IVW fixed/random, sample-size) | `genor meta run`, `meta-analysis` |
 | LDSC h2 / rg | SNP heritability; genome-wide genetic correlation | Yes | `genor ldsc h2|rg`, `heritability-rg` |
 | Fine-mapping, Wakefield ABF | Which variant in a region, assuming one signal | Yes | `genor finemap abf`, `fine-mapping` |
-| SuSiE / SuSiE-RSS, FINEMAP | Fine-mapping with multiple signals | No (planned later) | - |
+| SuSiE-RSS (LD from 1000 Genomes) | Fine-mapping with multiple signals | Yes | `genor finemap susie`, `fine-mapping` |
+| FINEMAP | Fine-mapping with multiple signals | No | - |
 | GCTA-COJO | Conditional / joint analysis of multiple signals | No (GCTA installable, no command; planned later) | - |
 | Colocalisation, coloc ABF | Do two traits share a causal variant in a region? | Yes | `genor coloc abf`, `colocalisation` |
-| coloc-SuSiE, eCAVIAR | Coloc with multiple signals | No (Open Targets results via `genor lookup coloc`) | `open-targets-triage` |
+| coloc-SuSiE | Coloc with multiple signals | Yes | `genor coloc susie`, `colocalisation` |
+| eCAVIAR | Coloc with multiple signals | No (Open Targets results via `genor lookup coloc`) | `open-targets-triage` |
 | Two-sample MR | Causal effect of exposure on outcome | Yes (IVW, Egger, weighted median/mode, Steiger, STROBE-MR) | `genor mr run`, `mendelian-randomisation` |
 | MR-PRESSO, CAUSE, multivariable MR | Robust / multivariable MR | No | - |
-| SMR / HEIDI | MR using QTLs as instruments, with a test for linkage | No (SMR binary installable, no command) | - |
+| SMR / HEIDI | MR using QTLs as instruments, with a test for linkage | No (on hold until it runs on macOS and Linux) | - |
 | TWAS (FUSION, S-PrediXcan) | Gene expression imputed association | No | - |
 | condFDR / conjFDR (pleioFDR) | Boost discovery using a related trait; shared loci | Yes (Python port) | `genor pleio run`, `pleiotropy-condfdr` |
 | MiXeR | Polygenicity, discoverability, polygenic overlap | No (container only, not wired) | - |

@@ -10,6 +10,8 @@ tool on fixed inputs. Reference values are stored in `tests/golden/` and regener
 | MR: weighted median, weighted/simple mode (point) | TwoSampleMR 0.7.14 | same | 1e-6 relative | same |
 | MR: bootstrap SEs | TwoSampleMR 0.7.14 | same | within Monte Carlo error (15–30%) | same |
 | coloc ABF, finemap ABF | coloc 5.2.3 | 300-SNP simulated region | 1e-6 relative | same |
+| SuSiE-RSS, its diagnostics, coloc-SuSiE | susieR 0.14.2, coloc 5.2.3 | 300-variant simulated region, 7 fits | see below | `tests/test_susie_golden.py` |
+| LD sign convention for SuSiE | dosages exported from the 1000G EUR panel | chr22 region | 1e-12 | `tests/test_susie_ld.py` (slow; set `GENOR_TEST_HOME` to a GeNor home with `clump-eur` installed, else skipped) |
 | Meta-analysis fixed/random, Q, I², τ² | R meta 9.0.0 (`metagen`, DL) | 3 studies × 60 variants | 1e-8 relative | same |
 | LDSC h2, rg, SEs, intercepts | original `ldsc.py` (CBIIT/ldsc ldsc313 @ 128f996) | munged example traits | 1e-6 relative | `tests/test_ldsc_golden.py` (slow) |
 | condFDR via pleioFDR port | pleioFDR port on original demo MAT files | chr21 demo, alleles re-encoded | identical tables | `scripts/golden/pleio_roundtrip.py` |
@@ -18,9 +20,56 @@ Regenerating:
 
 ```bash
 Rscript scripts/golden/make_golden.R                 # needs TwoSampleMR, coloc, meta, jsonlite
+Rscript scripts/golden/make_susie_golden.R           # needs susieR 0.14.2, coloc 5.2.3, jsonlite
 python scripts/golden/ldsc_reference.py <ldsc checkout> <refdata dir>
 python scripts/golden/pleio_roundtrip.py             # in a folder with the pleioFDR demo + template
 ```
+
+## SuSiE-RSS and coloc-SuSiE
+
+Reference: R 4.6.2 (x86_64 macOS build), susieR 0.14.2, coloc 5.2.3, mixsqp 0.3.54, jsonlite 2.0.0
+(no Rfast), installed from CRAN; the versions are stored in the fixture. The fixture is a simulated
+region (seed 20261201): 1,000 individuals, 300 variants in six LD blocks, three causal variants for
+trait 1 and two (one shared) for trait 2; only R (upper triangle, 336 KB gzipped) and the z-scores
+are stored. Fits: default, `estimate_prior_method = "EM"`, `L = 3`, a null region, `null_weight =
+0.1`, trait 2, and trait 1 with one allele flipped (which does not converge in 100 iterations in
+either implementation).
+
+| Quantity | Tolerance asserted | Measured |
+|---|---|---|
+| Everything, EM prior (no optimiser) | 1e-12 | 1e-15 to 4e-12 |
+| alpha, PIP, mu, mu2 (default optimiser) | 1e-8 absolute | 4e-9 |
+| lbf_variable | 1e-6 absolute | 7e-8 |
+| V (prior variance) | 1e-6 relative | 1.5e-7 |
+| lbf, KL, ELBO | 1e-7 absolute | 2e-8 |
+| non-converged run (100 iterations): alpha, PIP, mu, mu2 / lbf_variable / ELBO / V | 1e-7 / 1e-4 / 1e-5 / 1e-5 relative | 9e-9 / 4e-6 / 7e-7 / 4e-7 |
+| niter, converged, credible-set members and order, flagged variants | exact | exact |
+| purity (min, mean, median abs r) | 1e-12 | 2e-16 |
+| lambda (`estimate_s_rss`) | 1e-7 relative | 9e-12 |
+| kriging z, expected z, variance, z_std_diff | 1e-9 | 1e-10 |
+| kriging logLR | 1e-5 | 9e-7 |
+| coloc-SuSiE PP.H0-H4 / SNP.PP.H4 | 1e-8 / 1e-7 | 2e-12 / 8e-9 |
+| R's `optimize` (Brent) port | bit-identical | bit-identical |
+
+Why the optimiser cases are not at 1e-12: the port of R's Brent minimiser is exact (identical
+results on deterministic functions), but the log-likelihood it minimises differs from R's in the
+last bits (R's `sum()` accumulates in long double; GeNor uses an exactly rounded sum), and near
+the optimum Brent's comparisons can then take a different path within its tolerance (about 1e-8
+in log V). The EM path, which has no optimiser, matches to rounding. Kriging's mixture weights
+come from a sequential-quadratic-programming solver of the same form as mixsqp; its objective
+equals mixsqp's to 1e-14.
+
+Known differences: purity of a credible set larger than 100 variants uses all variants (susieR
+samples 100 at random); each set's coverage is its own summed alpha (susieR 0.14.2 reorders
+coverages without dropping impure sets); `estimate_residual_variance` and `refine` are not ported.
+
+End-to-end on real LD: z simulated as N(R lambda, R) from 1000 Genomes EUR LD of
+chr12:50.0-50.4 Mb (759 variants, two causal variants, half the variants written on the other
+allele) and run through `genor sumstats load` and `genor finemap susie`: the aligned z-scores
+equal the simulated ones (max difference 9e-16), both causal variants are in the two credible sets,
+and susieR on the same z and R gives the same sets with PIPs within 2e-9; `genor coloc susie` with
+a second trait sharing one causal variant gives PP.H4 = 0.835 for the shared pair, matching
+`coloc.susie` to all printed digits.
 
 ## End-to-end check on simulated data
 

@@ -64,9 +64,12 @@ def _transport():
         host = req.url.host
         if "opentargets" in host:
             q = json.loads(req.content)["query"]
-            key = "ot_search" if "search(" in q else "ot_target" if "target(" in q else "ot_other"
+            key = ("ot_search" if "search(" in q else "ot_targets" if "targets(" in q
+                   else "ot_target" if "target(" in q else "ot_other")
         elif "ensembl" in host:
-            key = "ensembl_overlap" if "overlap" in req.url.path else "ensembl_vep"
+            path = req.url.path
+            key = ("ensembl_overlap" if "overlap" in path else "ensembl_lookup_symbol" if "lookup/symbol" in path
+                   else "ensembl_lookup_id" if "lookup/id" in path else "ensembl_vep")
         elif "string-db" in host:
             key = "string_ppi" if "ppi_enrichment" in req.url.path else "string_network"
         elif "biit" in host:
@@ -97,11 +100,24 @@ def test_ensembl(mocked):
     assert v[0]["most_severe_consequence"]
 
 
+def test_gene_annotations(mocked):
+    rows = S.gene_lookup(symbols=["PCSK9", "LDLR", "APOB"])
+    pcsk9 = next(r for r in rows if r["symbol"] == "PCSK9")
+    assert pcsk9 == {"gene_id": "ENSG00000169174", "symbol": "PCSK9", "biotype": "protein_coding",
+                     "description": "proprotein convertase subtilisin/kexin type 9"}   # "[Source:...]" stripped
+    assert {r["gene_id"] for r in S.gene_lookup(ids=["ENSG00000169174", "ENSG00000130164"])} >= {"ENSG00000169174"}
+    fn = S.ot_functions(["ENSG00000169174", "ENSG00000130164", "ENSG00000084674"])
+    assert fn["ENSG00000169174"].startswith("Crucial player in the regulation of plasma cholesterol")
+    assert not any("ECO:" in v or "PubMed:" in v for v in fn.values())
+
+
 def test_string_and_gprofiler(mocked):
     s = S.string_network(["PCSK9", "LDLR", "APOB"])
     assert s["n_edges"] >= 1 and s["string_version"] == "12.0"
     e = S.gprofiler(["PCSK9", "LDLR", "APOB"])
     assert e["n_terms"] >= 1
+    ldl = next(t for t in e["terms"] if t["name"] == "LDL clearance")
+    assert ldl["genes"] == "PCSK9,LDLR,APOB" and ldl["intersection_size"] == 3   # genes in each term
 
 
 def test_http_errors(monkeypatch):
@@ -117,4 +133,6 @@ def test_live_apis():
     assert S.ot_search("PCSK9", "target")
     assert S.genes_in_region("1", 55_000_000, 55_100_000, "GRCh38")
     assert S.string_network(["PCSK9", "LDLR"])["n_edges"] >= 1
-    assert S.gprofiler(["PCSK9", "LDLR", "APOB"])["n_terms"] >= 1
+    assert S.gprofiler(["PCSK9", "LDLR", "APOB"])["terms"][0]["genes"]
+    assert S.gene_lookup(symbols=["PCSK9"])[0]["description"]
+    assert S.ot_functions(["ENSG00000169174"])

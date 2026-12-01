@@ -10,14 +10,14 @@ colocalisation) now lives in the Platform. Everything in the Platform is **GRCh3
 
 | Command | MCP | Returns |
 |---|---|---|
-| `genor lookup search TERM [--entity target\|disease\|variant\|study]` | `lookup_open_targets(kind="search", query=..., n=...)` | Hits with `id`, `entity`, `name`, `description` |
+| `genor lookup search TERM [--entity target\|disease\|variant\|study] [--n 5]` | `lookup_open_targets(kind="search", query=..., entity=..., n=...)` | Hits with `id`, `entity`, `name`, `description` |
 | `genor lookup target ENSEMBL_ID [--n 10]` | `kind="target"` | Symbol, name, biotype, function, tractability, top associated diseases |
 | `genor lookup disease EFO_ID [--n 25]` | `kind="disease"` | Top associated targets with scores |
 | `genor lookup variant CHR_POS_REF_ALT [--n 10]` | `kind="variant"` | rsIDs, credible sets containing the variant, top-3 L2G genes per set |
 | `genor lookup coloc STUDY_LOCUS_ID [--n 20]` | `kind="coloc"` | Colocalisations of that credible set with other studies (GWAS and QTL) |
 
-The CLI `search` returns 5 hits and has no `--n`; the MCP tool takes `n` (default 10) but no
-`entity` filter.
+`genor lookup search` takes `--n` (default 5 hits); the MCP tool `lookup_open_targets` takes `n`
+(default 10) and an `entity` filter (`target`, `disease`, `variant` or `study`) for `kind="search"`.
 
 ## When to use
 
@@ -117,7 +117,7 @@ Field-by-field details: [references/evidence-types.md](references/evidence-types
 | `remote_unavailable` | 5xx or network failure after 3 retries | Retry later; report it to the user. |
 | `bad_param` (MCP) | `kind` not one of search, target, disease, variant, coloc | Fix `kind`. |
 
-`lookup coloc` with an unknown `studyLocusId` returns `"credible_set": null` rather than an error.
+`lookup coloc` with an unknown `studyLocusId` is an error with code `not_found`, not an empty result.
 
 ## What not to conclude
 

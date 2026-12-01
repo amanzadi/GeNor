@@ -3,7 +3,7 @@
 
 """GeNor: post-GWAS analysis from summary statistics, built for AI agents."""
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 
 RESEARCH_USE_NOTICE = (
     "GeNor is research software. It is not a medical device and must not be used "

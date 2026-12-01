@@ -245,3 +245,15 @@ def test_lookup_build_alias_and_http_errors(monkeypatch):
     with pytest.raises(GenorError) as e:
         S.vep(["rs1"], "GRCh38")
     assert e.value.code == "remote_unavailable"
+
+
+def test_ldsc_h2_cites_liability_scale_only_when_reported(loaded_pair, tmp_path, monkeypatch):
+    from genor import commands
+    from genor.methods import ldsc
+
+    monkeypatch.setattr(commands, "_ld_inputs", lambda *a, **k: None)
+    for res, cited in (({"h2_observed": 0.1, "h2_liability": 0.2}, True), ({"h2_observed": 0.1, "h2_liability": None}, False)):
+        monkeypatch.setattr(ldsc, "h2", lambda *a, res=res, **k: res)
+        commands.ldsc_h2(loaded_pair[1], tmp_path / f"h2_{cited}")
+        manifest = json.loads((tmp_path / f"h2_{cited}" / "manifest.json").read_text())
+        assert ("Lee SH" in json.dumps(manifest["citations"])) is cited

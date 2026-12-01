@@ -8,7 +8,9 @@ copyright: Copyright &copy; 2026 Amir H. Amanzadi. GPL-3.0-or-later. Research us
 
 theme:
   name: material
+  custom_dir: overrides
   favicon: assets/favicon.svg
+  logo: assets/favicon.svg
   font: false  # system fonts: no requests to Google Fonts
   palette:
     - media: "(prefers-color-scheme: light)"
@@ -47,7 +49,21 @@ nav:
   - Home: index.md
   - Install: install.md
   - Methods:
-      - Methods and defaults: methods.md
+      - Overview: methods/index.md
+      - Defaults and validation status: methods/defaults.md
+      - Loading, QC and liftover: methods/sumstats.md
+      - Meta-analysis: methods/meta-analysis.md
+      - LDSC heritability and rg: methods/ldsc.md
+      - Clumping: methods/clumping.md
+      - Mendelian randomisation: methods/mendelian-randomisation.md
+      - condFDR and conjFDR: methods/pleiofdr.md
+      - Fine-mapping: methods/fine-mapping.md
+      - Fine-mapping with SuSiE-RSS: methods/susie.md
+      - Colocalisation: methods/colocalisation.md
+      - MAGMA: methods/magma.md
+      - Genes, pathways, tissues: methods/genes.md
+      - Database lookups: methods/lookups.md
+      - Reports and write-up: methods/report.md
       - Validation: validation.md
       - Reference data and tools: reference-data.md
       - Where to find GWAS: data-sources.md

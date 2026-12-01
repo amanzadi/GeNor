@@ -9,6 +9,9 @@ text = "Hayhurst J, et al. A community driven GWAS summary statistics standard (
 [ldsc]
 text = "Bulik-Sullivan BK, et al. LD Score regression distinguishes confounding from polygenicity in genome-wide association studies. Nat Genet 2015;47:291-295. doi:10.1038/ng.3211"
 
+[liability-scale]
+text = "Lee SH, Wray NR, Goddard ME, Visscher PM. Estimating missing heritability for disease from genome-wide association studies. Am J Hum Genet 2011;88:294-305. doi:10.1016/j.ajhg.2011.02.002"
+
 [ldsc-rg]
 text = "Bulik-Sullivan B, et al. An atlas of genetic correlations across human diseases and traits. Nat Genet 2015;47:1236-1241. doi:10.1038/ng.3406"
 
@@ -69,11 +72,23 @@ text = "Wakefield J. Bayes factors for genome-wide association studies: comparis
 [coloc]
 text = "Giambartolomei C, et al. Bayesian test for colocalisation between pairs of genetic association studies using summary statistics. PLoS Genet 2014;10:e1004383. doi:10.1371/journal.pgen.1004383"
 
+[susie]
+text = "Wang G, Sarkar A, Carbonetto P, Stephens M. A simple new approach to variable selection in regression, with application to genetic fine mapping. J R Stat Soc Series B Stat Methodol 2020;82:1273-1300. doi:10.1111/rssb.12388"
+
+[susie-rss]
+text = "Zou Y, Carbonetto P, Wang G, Stephens M. Fine-mapping from summary data with the \"Sum of Single Effects\" model. PLoS Genet 2022;18:e1010299. doi:10.1371/journal.pgen.1010299"
+
+[coloc-susie]
+text = "Wallace C. A more accurate method for colocalisation analysis allowing for multiple causal variants. PLoS Genet 2021;17:e1009440. doi:10.1371/journal.pgen.1009440"
+
 [magma]
 text = "de Leeuw CA, et al. MAGMA: generalized gene-set analysis of GWAS data. PLoS Comput Biol 2015;11:e1004219. doi:10.1371/journal.pcbi.1004219"
 
 [opentargets]
 text = "Buniello A, et al. Open Targets Platform: facilitating therapeutic hypotheses building in drug discovery. Nucleic Acids Res 2025;53:D1467-D1475. doi:10.1093/nar/gkae1128"
+
+[uniprot]
+text = "The UniProt Consortium. UniProt: the Universal Protein Knowledgebase in 2025. Nucleic Acids Res 2025;53:D609-D617. doi:10.1093/nar/gkae1010"
 
 [ensembl-vep]
 text = "McLaren W, et al. The Ensembl Variant Effect Predictor. Genome Biol 2016;17:122. doi:10.1186/s13059-016-0974-4"

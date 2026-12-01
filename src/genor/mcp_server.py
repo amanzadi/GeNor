@@ -28,7 +28,11 @@ Start every session with `doctor`, then read `get_guidance` (topic 'genor') unle
 GeNor skills are already loaded. Policy: summary statistics only; the user supplies their
 own GWAS files (use `sumstats_sources` to tell them where to look); never guess build,
 ancestry, sample overlap, or exposure/outcome definitions - ask the human. Results with
-`ask_user` entries need the human's answer before you interpret them. Long analyses return
+`ask_user` entries need the human's answer before you interpret them. After loading the
+traits, call `plan` and present it to the user in plain words (what can run now, what needs a
+download with its size or a tool, what each analysis adds to the report). Put its `ask_user`
+questions, including the MR exposure, outcome and direction, to the user, and run only the
+analyses they choose. Long analyses return
 a job_id: poll `job_status`, then `job_result`. {RESEARCH_USE_NOTICE}"""
 
 mcp = FastMCP("genor", instructions=INSTRUCTIONS, version=__version__)
@@ -37,18 +41,22 @@ METHODS: dict[str, tuple[list[str], list[str], str]] = {
     "sumstats.load": (["sumstats", "load"], ["file"],
                       "params: file, trait, out, build, ancestry, n, n_cases, n_controls, "
                       "population_prevalence, effect_type, columns{canonical:filecol}, maf, info, drop_mhc, "
-                      "allow_large_loss (default false: QC losing >=90% of variants is an error)"),
+                      "plots (default true: Manhattan and QQ), allow_large_loss (default false: QC losing >=90% of variants is an error)"),
     "sumstats.liftover": (["sumstats", "liftover"], ["trait"], "params: trait, to (GRCh37|GRCh38), out"),
     "meta": (["meta", "run"], ["traits"], "params: traits[list of trait dirs], scheme (ivw|samplesize), name, out"),
     "ldsc.h2": (["ldsc", "h2"], ["trait"], "params: trait, pop_prev, intercept, ref, w, out"),
     "ldsc.rg": (["ldsc", "rg"], ["trait1", "trait2"], "params: trait1, trait2, pop_prev1, pop_prev2, ref, w, out"),
     "clump": (["clump", "run"], ["trait"], "params: trait, mode (plink|distance), preset (loci|mr), p1, r2, kb, panel, out"),
     "mr": (["mr", "run"], [], "params: exposure, outcome, p_threshold, clump_mode (plink|distance), panel, "
-           "instruments, exclude_mhc, overlap (none|partial|substantial|unknown), nboot, seed, out"),
+           "clump_r2, clump_kb, instruments, exclude_mhc, overlap (none|partial|substantial|unknown), nboot, seed, out"),
     "pleio": (["pleio", "run"], ["trait1", "trait2"], "params: trait1, trait2, stat (condfdr|conjfdr), fdr, "
               "randprune_n, seed, keep_mhc, prepare_only, ref_mat, template, out"),
     "finemap.abf": (["finemap", "abf"], ["trait"], "params: trait, region (chr:start-end) or lead, window_kb, p1, level, out"),
     "coloc.abf": (["coloc", "abf"], ["trait1", "trait2"], "params: trait1, trait2, region or lead, window_kb, p1, p2, p12, out"),
+    "finemap.susie": (["finemap", "susie"], ["trait"], "params: trait, region (chr:start-end) or lead, window_kb, "
+                      "L (default 10), coverage (0.95), min_abs_corr (0.5), panel, out"),
+    "coloc.susie": (["coloc", "susie"], ["trait1", "trait2"], "params: trait1, trait2, region or lead, window_kb, "
+                    "L, coverage, min_abs_corr, p1, p2, p12 (default 5e-6), panel, out"),
     "magma.gene": (["magma", "gene"], ["trait"], "params: trait, gene_loc, ref_bfile, up_kb, down_kb, out"),
     "magma.sets": (["magma", "sets"], ["genes_raw"], "params: genes_raw, set_annot or covar, out"),
     "genes": (["genes", "run"], [], "params: loci (clump run dir) or gene[list of symbols] or genes_file, build, "
@@ -195,7 +203,7 @@ def sumstats_load(file: str, trait: str, out: str | None = None, build: str | No
 @mcp.tool
 def run_analysis(method: str, params: dict[str, Any], wait_seconds: float = 40) -> dict[str, Any]:
     """Run an analysis as a background job. method is one of:
-    sumstats.load, sumstats.liftover, meta, ldsc.h2, ldsc.rg, clump, mr, pleio, finemap.abf, coloc.abf, magma.gene, magma.sets, genes.
+    sumstats.load, sumstats.liftover, meta, ldsc.h2, ldsc.rg, clump, mr, pleio, finemap.abf, coloc.abf, finemap.susie, coloc.susie, magma.gene, magma.sets, genes.
     params use the CLI option names with underscores (see list_methods). Returns the result if done within
     wait_seconds, else a job_id to poll."""
     try:
@@ -242,6 +250,20 @@ def job_cancel(job_id: str) -> dict[str, Any]:
     """Cancel a running job."""
     try:
         return jobs.cancel(job_id)
+    except GenorError as e:
+        return _err(e)
+
+
+@mcp.tool
+def plan(paths: list[str]) -> dict[str, Any]:
+    """Plan before running anything: for loaded trait directories (and optionally earlier run
+    directories) what each analysis needs, what is blocked and the exact fix, MR exposure/outcome
+    options, and the questions to ask the user. Runs nothing and downloads nothing."""
+    from genor.commands import plan as p
+
+    ws = workspace()
+    try:
+        return p([Path(d) if Path(d).is_absolute() else ws / d for d in paths])
     except GenorError as e:
         return _err(e)
 

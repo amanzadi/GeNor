@@ -122,7 +122,7 @@ inputs, `config.txt`, and `results/` with pleioFDR's tables and plots. With `--p
 
 Warnings: `pleio_low_overlap` (serious: < 30% of a trait's variants matched the template; rsIDs
 missing or a non-dbSNP ID scheme), `pleio_allele_mismatch` (alleles not matching the template set
-to missing), `pleio_few_prunes` (`--randprune-n` < 100).
+to missing), `pleio_few_prunes` (`--randprune-n` < 100), `pleio_ref_not_downloaded` (info, `--prepare-only`: the MAT files and config were written, but the 2.4 GB reference is not downloaded; `config.txt` points at where it will be), `pleio_mhc_not_in_template` (info: the template has no MHC variants, so no MHC exclusion was applied).
 
 ## What not to conclude
 

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Amir H. Amanzadi
 
-"""Loci to genes, and the tissue expression of those genes.
+"""Loci to genes, their names and functions, and the tissue expression of those genes.
 
 Positional mapping only: the nearest protein-coding gene to each index variant (Ensembl).
 The GTEx table is shown as is (median TPM); GeNor computes no enrichment statistic from it.
@@ -39,6 +39,42 @@ def nearest_genes(loci: pd.DataFrame, build: str, window_kb: int) -> pd.DataFram
             row.update(gene=g["symbol"] or g["gene_id"], gene_id=g["gene_id"], distance_bp=d)
         rows.append(row)
     return pd.DataFrame(rows)
+
+
+ANNOTATION_COLUMNS = ["gene", "gene_id", "name", "biotype", "function"]
+
+
+def annotate(genes: pd.DataFrame, build: str | None, warn: Any) -> pd.DataFrame:
+    """Name and biotype (Ensembl) and the UniProt function summary (Open Targets) of each gene.
+
+    Two batched requests at most per service. A service that fails leaves its columns empty and
+    calls ``warn(service, error)``; the gene step goes on."""
+    g = genes.dropna(subset=["gene"]).drop_duplicates("gene")
+    out = pd.DataFrame({"gene": g["gene"].astype(str), "gene_id": g["gene_id"] if "gene_id" in g else None,
+                        "name": None, "biotype": None, "function": None}).reset_index(drop=True)
+    has_id = out["gene_id"].notna()
+    try:
+        rows = S.gene_lookup(ids=list(out.loc[has_id, "gene_id"]), build=build or "GRCh38")
+        if (~has_id).any():  # user-supplied symbols: current names on GRCh38
+            rows += S.gene_lookup(symbols=list(out.loc[~has_id, "gene"]), build="GRCh38")
+    except GenorError as err:
+        warn("Ensembl", err)
+    else:
+        by_id = {r["gene_id"]: r for r in rows}
+        by_sym = {r["symbol"]: r for r in rows if r["symbol"]}
+        for i, r in out.iterrows():
+            hit = by_id.get(r["gene_id"]) if pd.notna(r["gene_id"]) else by_sym.get(r["gene"])
+            if hit:
+                out.loc[i, ["gene_id", "name", "biotype"]] = [hit["gene_id"], hit["description"], hit["biotype"]]
+    ids = list(out["gene_id"].dropna())
+    if ids:
+        try:
+            fn = S.ot_functions(ids)
+        except GenorError as err:
+            warn("Open Targets", err)
+        else:
+            out["function"] = out["gene_id"].map(fn)
+    return out[ANNOTATION_COLUMNS]
 
 
 def gtex_expression(gct: Path, genes: pd.DataFrame) -> pd.DataFrame:

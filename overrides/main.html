@@ -1,0 +1,3 @@
+{% extends "base.html" %}
+{#- Home page tab reads "GeNor - docs" instead of "Home - GeNor"; zensical has no page.is_homepage, so match the root URL. -#}
+{% block htmltitle %}{% if page.url == "" %}<title>GeNor - docs</title>{% else %}{{ super() }}{% endif %}{% endblock %}

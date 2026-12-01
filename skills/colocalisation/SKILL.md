@@ -1,8 +1,8 @@
 ---
 name: colocalisation
-description: Bayesian colocalisation of two association signals in one region with coloc ABF (genor coloc abf), giving posterior probabilities PP.H0-PP.H4 for no signal, one trait only, distinct causal variants, or a shared causal variant. Use when the user asks whether two GWAS, or a GWAS and an eQTL/pQTL/sQTL, share a causal variant at a locus, or mentions coloc, PP.H4, shared signal, or QTL colocalisation.
+description: Bayesian colocalisation of two association signals in one region with coloc ABF (genor coloc abf), giving posterior probabilities PP.H0-PP.H4 for no signal, one trait only, distinct causal variants, or a shared causal variant. With several signals per trait, coloc-SuSiE (genor coloc susie) tests every pair of SuSiE credible sets. Use when the user asks whether two GWAS, or a GWAS and an eQTL/pQTL/sQTL, share a causal variant at a locus, or mentions coloc, coloc-SuSiE, PP.H4, shared signal, or QTL colocalisation.
 ---
-# Colocalisation (coloc ABF)
+# Colocalisation (coloc ABF, coloc-SuSiE)
 
 `genor coloc abf` is a port of `coloc::coloc.abf` (coloc 5.x). For one region it compares five
 hypotheses about two traits, assuming **at most one causal variant per trait in the region**:
@@ -14,6 +14,12 @@ hypotheses about two traits, assuming **at most one causal variant per trait in 
 | H2 | Causal variant for trait 2 only |
 | H3 | Both traits have a causal variant, and they are different variants |
 | H4 | Both traits share one causal variant |
+
+`genor coloc susie` drops the one-causal-variant assumption: it runs SuSiE-RSS on each trait over
+the shared variants with the same 1000 Genomes LD (see `fine-mapping`), then applies the same five
+hypotheses to every pair of credible sets (port of `coloc::coloc.susie` / `coloc.bf_bf`, coloc
+5.2.3). It needs what SuSiE needs: N, rsIDs, GRCh37, a panel for the ancestry of **both** traits
+(`genor setup clump-<ancestry>`).
 
 GeNor does not query eQTL or pQTL APIs. QTL data must be downloaded by the user and loaded as a
 trait. Open Targets' precomputed colocalisations are available with `genor lookup coloc`.
@@ -57,6 +63,13 @@ trait. Open Targets' precomputed colocalisations are available with `genor looku
 6. Check the single-causal-variant assumption for both traits (see `fine-mapping`,
    [../fine-mapping/references/multiple-signals.md](../fine-mapping/references/multiple-signals.md)).
    Run `genor finemap abf` on each trait in the same region and compare top variants.
+   If either trait has more than one signal, use coloc-SuSiE:
+   ```bash
+   genor coloc susie runs/bmi runs/mdd --lead rs2237324 --window-kb 500 --out runs/colocsusie_bmi_mdd --json
+   ```
+   MCP: `run_analysis(method="coloc.susie", params={"trait1": "runs/bmi", "trait2": "runs/mdd",
+   "lead": "rs2237324", "window_kb": 500, "L": 10, "p12": 5e-6, "out": "..."})`. Read each trait's
+   SuSiE warnings first (`ld_mismatch_suspected`, `susie_not_converged`, `n_varies`).
 7. Optional cross-check with public data: `genor lookup variant <GRCh38 id>` to get a
    `studyLocusId`, then `genor lookup coloc <studyLocusId>` (see `open-targets-triage`).
 8. Report with `genor report build` (see `interpretation-and-reporting`).
@@ -70,8 +83,11 @@ trait. Open Targets' precomputed colocalisations are available with `genor looku
 | `--p12` | 1e-5 | Prior that a variant is causal for both. coloc's long-standing default. Wallace (2020) argues 1e-5 is permissive and suggests 5e-6 as a more conservative choice. |
 | `--window-kb` | 500 | Lead +/- 500 kb. |
 | Prior SD of effect | 0.15 x sdY quantitative; 0.2 case-control (log-OR) | As in coloc and `fine-mapping`. |
+| coloc susie `--p12` | 5e-6 (p1 = p2 = 1e-4) | coloc.susie's default; differs from `coloc abf` (1e-5), so PP.H4 values of the two are not on the same prior. The summary states the priors. |
+| coloc susie `--L`, `--coverage`, `--min-abs-corr` | 10, 0.95, 0.5 | susieR defaults, as in `genor finemap susie`. |
 
-Citation recorded: Giambartolomei 2014 (`coloc`). Details, formulas, and prior reasoning:
+Citation recorded: Giambartolomei 2014 (`coloc`); coloc susie adds Wallace 2021 (`coloc-susie`),
+`susie`, `susie-rss`, `plink2` and the panel. Details, formulas, and prior reasoning:
 [references/coloc-method.md](references/coloc-method.md).
 
 ## Decision points
@@ -84,7 +100,10 @@ Citation recorded: Giambartolomei 2014 (`coloc`). Details, formulas, and prior r
   the number of chances to find a high PP.H4 by luck; record how many tests were run.
 - **Ask the user about the p12 prior** if PP.H4 changes conclusion between 1e-5 and 5e-6.
   Report both.
-- **Ask the user what to do with multi-signal loci** (coloc-SuSiE is not in GeNor).
+- **Ask the user what to do with multi-signal loci**: coloc-SuSiE (needs a matching LD panel and N
+  for both traits) or single-signal windows with coloc ABF.
+- **coloc-SuSiE with a meta-analysed trait or a flagged LD mismatch**: ask whether to trust the
+  credible sets before reading PP.H4 (see `fine-mapping` decision points).
 - **Ask the user to confirm the QTL sample ancestry** matches the GWAS.
 
 ## Reading the output
@@ -118,6 +137,14 @@ How to read it:
 Example from GeNor's simulated data: at rs796513 (BMI_sim lead), PP.H1 = 0.997, so MDD_sim has
 no signal there. At rs2237324 (MDD_sim lead), PP.H4 = 1.0.
 
+coloc-SuSiE output: `coloc_susie.tsv` has one row per pair of credible sets (`cs1` x `cs2`, named
+after the SuSiE effect `L<k>`), the lead variant of each set (`hit1`, `hit2`) with its PIP,
+`nsnps` and PP.H0-PP.H4 for that pair. Each trait's `*_susie_variants.tsv`,
+`*_credible_sets.tsv` and `*_diagnostics.tsv` are written too. The summary lists `pairs`,
+`priors` and `interpretation` (the strongest pair). Read a pair with PP.H4 > 0.8 as "these two
+signals share a causal variant"; other pairs at the same locus can have high PP.H3. When either
+trait has no credible set, `n_pairs` is 0 and the interpretation points to `genor coloc abf`.
+
 ## Failure signatures
 
 | Code | Meaning | Fix |
@@ -127,8 +154,11 @@ no signal there. At rs2237324 (MDD_sim lead), PP.H4 = 1.0.
 | `cannot_match_variants` | No shared rsIDs and no chr/pos in both | Reload with position columns, or use consistent IDs. |
 | `bad_param` / `bad_region` / `not_found` | Missing region/lead, malformed region, lead not in trait 1 | Pass `--region chr:start-end`, or put the trait with the lead first. |
 | `coloc_inputs` | No beta/SE and no MAF+N; or case-control without case fraction | Reload with `--n` / `--n-cases` / `--n-controls`. |
+| serious `coloc_build_unchecked` | Build unknown for at least one trait; regions are matched by position only | Confirm both builds with the user, reload with `--build`, then rerun. |
 | warning `sdy_assumed` | sdY not estimable | Ask whether the trait is standardised. |
 | info `single_causal_assumption` | Always emitted | Check for multiple signals (step 6). |
+| coloc susie: `n_required`, `panel_overlap_too_low`, `ancestry_mismatch`, `refdata_missing`, ... | SuSiE prerequisites | See `fine-mapping` Failure signatures; they apply per trait. |
+| coloc susie warnings `ld_mismatch_suspected`, `susie_not_converged`, `susie_no_credible_set`, `n_varies`, `low_panel_overlap`, `small_ld_panel`, `out_of_sample_ld` | As in `fine-mapping`, prefixed with the trait name | Resolve before reading PP.H4. |
 
 Note: if either trait's build is unknown, GeNor cannot check builds. Confirm both builds before
 running.
@@ -139,6 +169,9 @@ running.
   consistent with one shared variant. LD with an unobserved variant, or a variant acting on two
   nearby genes, gives the same result.
 - PP.H3 high does not prove the signals are distinct if either trait has several signals.
+- coloc-SuSiE PP.H4 inherits every weakness of the credible sets: with 1000 Genomes LD a
+  spurious set can colocalise with a real one. Do not report a pair whose sets came with LD
+  mismatch warnings.
 - Low PP.H4 from an underpowered QTL is not evidence against the gene.
 - A PP.H4 for one tissue does not exclude other tissues; QTLs are widely shared across tissues.
 - Do not treat PPs as p-values or correct them with Bonferroni; report the number of tests.

@@ -55,7 +55,7 @@ human to describe it. Evidence: the LDSC cross-trait intercept (`gencov_intercep
 - Allele mismatches are dropped (a large count points to a build or ID mismatch).
 - `--exclude-mhc` drops instruments in chr6:25-34 Mb.
 - With PLINK clumping, candidates absent from the 1000G panel are lost (summary key
-  `n_candidates_not_in_panel_or_clumped` counts them together with SNPs clumped away).
+  `n_candidates_removed_by_clumping_or_absent_from_panel` counts them together with SNPs clumped away).
 
 ## Binary traits
 

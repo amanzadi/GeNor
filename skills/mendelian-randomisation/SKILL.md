@@ -32,10 +32,48 @@ genor setup clump-eur --yes                   # 275 MB: ask the user first. clum
 - Run `genor ldsc rg` first if you can: its cross-trait intercept is evidence on sample overlap
   (skill `heritability-rg`).
 
+## Choosing exposure and outcome (with the user)
+
+The direction is the user's scientific decision. Your job is to lay out the facts and options.
+Run `genor plan <trait A> <trait B> --json` (MCP: `plan`) and read `mr.pairs[]`:
+`facts` (variants at p < 5e-8, beta/SE, trait type, ancestry, N per trait), `same_ancestry`,
+`sample_overlap` (what the user stated before; the LDSC cross-trait intercept if an `ldsc rg`
+run was passed to the plan) and `suggestions` (each `option` with its `why`). Present them, then ask.
+
+What makes a valid exposure:
+
+- **Instruments**: enough independent variants at p < 5e-8. A trait with none cannot be the
+  exposure at the default threshold; relaxing (5e-6) adds weak instruments and needs the user's OK.
+  The count in the plan is before clumping: expect fewer instruments after it.
+- **Beta and SE** in both GWAS (Z/P-only traits cannot be used).
+- **Plausible timing and biology**: the exposure must be able to precede and affect the outcome
+  (a lifelong trait such as BMI or LDL is easier to defend than a late-onset disease). Instrument
+  counts say which direction is testable, not which is true.
+- **Binary exposures** are allowed, but the estimate is per unit log-odds of liability to the
+  exposure, not the effect of having it (`binary_exposure`). Say so when offering that direction.
+- **Same ancestry** for both GWAS (`mr_ancestry_mismatch` is serious).
+
+Bidirectional MR and reverse causation:
+
+- Running both directions (two runs, `--exposure`/`--outcome` swapped) is reasonable when the
+  biology allows effects either way or the user is unsure. An effect in both directions points to
+  shared pleiotropy, confounding or feedback, not two clean causal effects.
+- The Steiger test in each run (`steiger.correct_causal_direction`, `steiger_reverse`) checks
+  that the instruments explain more variance in the exposure than the outcome. It is evidence on
+  direction, not proof; it is approximate for binary traits (`steiger_binary_approx`).
+
+What to ask (one message, after showing the suggestions):
+
+1. Which trait is the exposure and which the outcome, or both directions?
+2. The units of the exposure (per SD, per unit, per log-odds) so the estimate can be stated.
+3. Whether the two GWAS share participants: none, partial, substantial or unknown (`--overlap`).
+   Show the cross-trait intercept if you have it.
+4. Only if needed: relaxing the threshold, distance clumping (no LD panel), excluding the MHC.
+
 ## Steps
 
 1. Agree with the user which trait is the exposure and which the outcome, the units, and the
-   sample overlap (see Decision points).
+   sample overlap (above, and Decision points).
 2. Run:
 
 ```bash
@@ -46,7 +84,8 @@ genor mr run --exposure runs/bmi --outcome runs/mdd --overlap none --out runs/mr
    MR runs with bootstraps can exceed the MCP wait; poll `job_status` / `job_result`.
 3. Read warnings and `ask_user` before the estimates. Inspect `scatter.png`, `leave_one_out.png`,
    `funnel.png`, `forest.png`.
-4. Optionally check reverse direction by swapping `--exposure` and `--outcome` (a separate run).
+4. If the user chose both directions, run the reverse by swapping `--exposure` and `--outcome`
+   (a separate run) and compare the two with their Steiger results.
 5. Hand `strobe_mr.md` to the user; it marks the items only they can write.
 6. `genor report build runs/mr_bmi_mdd --out runs/mr_bmi_mdd/report.md`.
 
@@ -72,7 +111,8 @@ Estimator details, formulas and assumptions: [references/estimators-and-diagnost
 ## Decision points
 
 - **Ask the user** for the exposure and outcome definitions: which GWAS, what units (SD, log-odds,
-  raw units), the direction of the question, and whether a bidirectional analysis is wanted.
+  raw units), the direction of the question, and whether a bidirectional analysis is wanted
+  (see "Choosing exposure and outcome"). Never choose the direction yourself.
 - **Ask the user** about sample overlap (`--overlap`). If unstated, GeNor still runs and returns
   an `ask_user`. Show them the LDSC cross-trait intercept as evidence. Overlap with weak
   instruments biases estimates towards the confounded observational association.

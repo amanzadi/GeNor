@@ -270,6 +270,8 @@ def ldsc_h2(trait: Path, out: Path, *, ref: str | None = None, w: str | None = N
         ld = _ld_inputs(run, ref, w, meta.ancestry)
         res = ldsc.h2(df, meta, ld, run.warnings, pop_prev=pop_prev, intercept=intercept)
         run.summary = {"trait": meta.trait, **res}
+        if res.get("h2_liability") is not None:
+            run.cite("liability-scale")
         if meta.trait_type == "binary" and res.get("h2_liability") is None:
             if meta.sample_prevalence is None:
                 run.ask(f"How many cases and controls does the {meta.trait} GWAS have?", [],
@@ -604,6 +606,253 @@ def coloc_run(trait1: Path, trait2: Path, out: Path, *, region: str | None = Non
     return run.result()
 
 
+# ---------------------------------------------------------------- SuSiE-RSS
+
+N_VARIES = 0.2  # per-variant N more than 20% from the median: likely a meta-analysis
+# estimate_s_rss above this: z and LD disagree beyond panel noise. The susieR vignette gives no cut-off
+# (in-sample ~0; one flipped allele with a reference panel: 0.005). z simulated from one half of
+# 1000G EUR and fitted with LD from the other half (~245 samples each) gave 0.02-0.16 with no error.
+LAMBDA_WARN = 0.2
+
+
+def _susie_z(d: pd.DataFrame) -> pd.Series:
+    if "z" in d and d["z"].notna().all():
+        return d["z"].astype(float)
+    if {"beta", "standard_error"} <= set(d) and d["beta"].notna().all():
+        return d["beta"] / d["standard_error"]
+    raise GenorError("SuSiE needs a z-score or beta and standard error for every variant.",
+                     code="susie_inputs", hint="Reload the summary statistics with BETA/SE (or Z) columns.")
+
+
+def _susie_n(d: pd.DataFrame, meta: TraitMeta, run: Run) -> tuple[float, str]:
+    if "n" in d and d["n"].notna().any():
+        nv = d["n"].dropna().astype(float)
+        n = float(nv.median())
+        if nv.min() < (1 - N_VARIES) * n or nv.max() > (1 + N_VARIES) * n:
+            run.warn("n_varies", f"{meta.trait}: per-variant N ranges {nv.min():,.0f}-{nv.max():,.0f} in the "
+                     f"region (median {n:,.0f} used). Varying N suggests a meta-analysis with uneven "
+                     "coverage; SuSiE-RSS assumes one N and can then give false or overconfident "
+                     "credible sets.", "serious")
+        return n, "median per-variant N in the region"
+    if meta.n:
+        return float(meta.n), "trait N recorded at load"
+    raise GenorError(f"SuSiE-RSS needs the GWAS sample size for {meta.trait}; none is recorded.",
+                     code="n_required", hint="Ask the user for N (do not guess), then reload with "
+                     "genor sumstats load ... --n N (or --n-cases/--n-controls).")
+
+
+def _susie_fit(al: pd.DataFrame, R, n: float, *, L: int, coverage: float, min_abs_corr: float,
+               run: Run, label: str, rerun: bool = False) -> tuple[dict[str, Any], pd.DataFrame, pd.DataFrame,
+                                                                dict[str, Any]]:
+    """Diagnostics, SuSiE-RSS fit, per-variant and credible-set tables for one trait."""
+    import numpy as np
+
+    from genor.methods import susie as S
+
+    z = al["z"].to_numpy(float)
+    lam = S.estimate_s_rss(z, R, n)
+    kr = S.kriging_rss(z, R, n, s=lam)
+    diag = al[["variant_id", "base_pair_location"]].assign(
+        z=z, z_adjusted=kr["z"], expected_z=kr["condmean"], expected_z_var=kr["condvar"],
+        z_std_diff=kr["z_std_diff"], logLR=kr["logLR"], flagged=kr["flagged"])
+    diag.to_csv(run.path(f"{label}diagnostics.tsv"), sep="\t", index=False)
+    run.output(f"{label}diagnostics", run.path(f"{label}diagnostics.tsv"))
+    fit = S.susie_rss(z, R, n, L=L, coverage=coverage, min_abs_corr=min_abs_corr)
+    if rerun and not fit["converged"]:  # coloc's runsusie: rerun with 100x the iterations
+        fit = S.susie_rss(z, R, n, L=L, coverage=coverage, min_abs_corr=min_abs_corr, max_iter=10_000)
+    ids = al["variant_id"].to_numpy()
+    sets = fit["sets"]
+    cs_of = np.full(len(ids), "", dtype=object)
+    rows = []
+    for c, k, cov, pur in zip(sets["cs"], sets["cs_index"], sets["coverage"], sets["purity"], strict=True):
+        name = f"L{k + 1}"
+        cs_of[c] = [f"{x},{name}" if x else name for x in cs_of[c]]
+        lead = c[np.argmax(fit["pip"][c])]
+        rows.append({"cs": name, "size": len(c), "coverage": cov, "min_abs_corr": pur[0],
+                     "mean_abs_corr": pur[1], "median_abs_corr": pur[2], "lead_variant": ids[lead],
+                     "lead_position": int(al["base_pair_location"].iloc[lead]),
+                     "lead_pip": float(fit["pip"][lead]), "prior_variance": float(fit["V"][k]),
+                     "variants": ",".join(ids[c])})
+    cols = ["variant_id", "chromosome", "base_pair_location", "effect_allele", "other_allele", "p_value"]
+    var = al[[c for c in cols if c in al]].assign(z=z, pip=fit["pip"], cs=cs_of)
+    cs_tab = pd.DataFrame(rows, columns=["cs", "size", "coverage", "min_abs_corr", "mean_abs_corr",
+                                         "median_abs_corr", "lead_variant", "lead_position", "lead_pip",
+                                         "prior_variance", "variants"])
+    summ = {"n_used": n, "L": L, "coverage": coverage, "min_abs_corr": min_abs_corr,
+            "converged": bool(fit["converged"]), "niter": int(fit["niter"]),
+            "elbo": float(fit["elbo"][-1]), "n_credible_sets": len(rows),
+            "credible_sets": [{k: r[k] for k in ("cs", "size", "min_abs_corr", "lead_variant", "lead_pip")}
+                              for r in rows],
+            "lambda": lam, "n_flagged": int(kr["flagged"].sum()),
+            "flagged_variants": list(ids[kr["flagged"].to_numpy()][:20])}
+    return fit, var, cs_tab, summ
+
+
+def _susie_warnings(run: Run, info: dict[str, Any], summ: dict[str, Any], who: str) -> None:
+    from genor.methods.susie import WARN_OVERLAP
+
+    f = info["fraction_matched"]
+    if f < WARN_OVERLAP:
+        run.warn("low_panel_overlap", f"{who}: only {info['n_matched']} of {info['n_variants_region']} region "
+                 f"variants ({f:.0%}) matched the LD panel with compatible alleles; SuSiE cannot see the rest, "
+                 "so a causal variant may be missing from every credible set.", "warning")
+    if summ["lambda"] > LAMBDA_WARN or summ["n_flagged"]:
+        run.warn("ld_mismatch_suspected", f"{who}: the z-scores and the panel LD disagree (lambda "
+                 f"{summ['lambda']:.3g}; {summ['n_flagged']} variants flagged by the kriging test, e.g. "
+                 f"{', '.join(summ['flagged_variants'][:5]) or 'none'}). Possible allele flips, a different "
+                 "LD population, or a meta-analysis; a few flags alone also occur from panel noise. "
+                 "See the diagnostics table.", "serious" if summ["lambda"] > LAMBDA_WARN else "warning",
+                 **{"lambda": summ["lambda"], "n_flagged": summ["n_flagged"]})
+    if not summ["converged"]:
+        run.warn("susie_not_converged", f"{who}: SuSiE did not converge in {summ['niter']} iterations, "
+                 "usually a sign of LD mismatch.", "serious")
+    if not summ["n_credible_sets"]:
+        run.warn("susie_no_credible_set", f"{who}: no credible set at coverage {summ['coverage']} with purity "
+                 f">= {summ['min_abs_corr']}. There may be no signal, or it is spread over variants in "
+                 "low LD.", "warning")
+
+
+def _susie_region_data(trait: Path, run: Run, region: str | None, lead: str | None, window_kb: int,
+                       role: str) -> tuple[pd.DataFrame, TraitMeta, str]:
+    from genor.methods.coloc import subset_region
+
+    df, meta = open_trait(trait)
+    run.add_input(Path(trait) / "sumstats.parquet", role, trait=meta.trait)
+    reg = _region_from(df, region, lead, window_kb)
+    sub = subset_region(df, reg)
+    if len(sub) < 2:
+        raise GenorError(f"Region {reg} has {len(sub)} variants in {meta.trait}.", code="region_empty")
+    return sub.assign(z=_susie_z(sub)), meta, reg
+
+
+def _susie_record(run: Run, info: dict[str, Any]) -> None:
+    from genor.methods.susie import MIN_OVERLAP
+
+    _record_plink(run)
+    run.add_refdata(info["panel"], **refdata.info_for_manifest(info["panel"]))
+    run.cite(refdata.entry(info["panel"])["citation"], "susie", "susie-rss")
+    if info["fraction_matched"] < MIN_OVERLAP:
+        raise GenorError(f"Only {info['n_matched']} of {info['n_variants_region']} region variants "
+                         f"({info['fraction_matched']:.0%}) matched the {info['panel']} panel.",
+                         code="panel_overlap_too_low",
+                         hint="Check build (GRCh37), rsIDs and ancestry; fine-mapping half a region is "
+                              "not meaningful.")
+    run.warn("small_ld_panel", f"LD comes from {info['panel_samples']} {info['panel_population']} panel "
+             "samples; r is estimated with error of about 1/sqrt(n) per pair.",
+             "warning" if info["panel_samples"] < 1000 else "info", panel_samples=info["panel_samples"])
+    run.warn("out_of_sample_ld", "LD is from a reference panel, not the GWAS sample. Out-of-sample LD, "
+             "especially from a small panel, makes SuSiE-RSS credible sets less reliable than in-sample "
+             "LD (Zou et al. 2022): check the diagnostics before trusting a set.", "info")
+
+
+def finemap_susie(trait: Path, out: Path, *, region: str | None = None, lead: str | None = None,
+                  window_kb: int = 500, L: int = 10, coverage: float = 0.95, min_abs_corr: float = 0.5,
+                  panel: str | None = None) -> dict[str, Any]:
+    from genor.methods import susie as S
+    from genor.report.plots import susie_locus
+
+    with Run("finemap.susie", out, {"trait": trait, "region": region, "lead": lead, "window_kb": window_kb,
+                                    "L": L, "coverage": coverage, "min_abs_corr": min_abs_corr,
+                                    "panel": panel}) as run:
+        sub, meta, reg = _susie_region_data(trait, run, region, lead, window_kb, "sumstats")
+        n, n_how = _susie_n(sub, meta, run)
+        al, R, info = S.panel_ld(sub, meta, run.path("work"), panel)
+        _susie_record(run, info)
+        top = sub.loc[sub["p_value"].idxmin(), "variant_id"] if "p_value" in sub else None
+        if top is not None and str(top) not in set(al["variant_id"]):
+            run.warn("lead_not_in_panel", f"The region's most significant variant ({top}) is not in the LD "
+                     "panel (or its alleles do not match), so it cannot be in any credible set.", "serious")
+        fit, var, cs_tab, summ = _susie_fit(al, R, n, L=L, coverage=coverage, min_abs_corr=min_abs_corr,
+                                            run=run, label="")
+        var.to_csv(run.path("susie_variants.tsv"), sep="\t", index=False)
+        cs_tab.to_csv(run.path("credible_sets.tsv"), sep="\t", index=False)
+        run.output("variants", run.path("susie_variants.tsv"))
+        run.output("credible_sets", run.path("credible_sets.tsv"))
+        if "p_value" in var:
+            run.output("locus_plot", susie_locus(var, run.path("susie_locus.png"), f"{meta.trait} {reg}"))
+        _susie_warnings(run, info, summ, meta.trait)
+        run.summary = {"region": reg, "trait": meta.trait, "n_source": n_how, **info, **summ}
+        run.next_steps = ["genor coloc susie <trait> <other trait> --region " + reg,
+                          f"genor lookup genes --region {reg} --build {meta.build or 'GRCh37'}"]
+    return run.result()
+
+
+def coloc_susie(trait1: Path, trait2: Path, out: Path, *, region: str | None = None, lead: str | None = None,
+                window_kb: int = 500, L: int = 10, coverage: float = 0.95, min_abs_corr: float = 0.5,
+                p1: float = 1e-4, p2: float = 1e-4, p12: float = 5e-6, panel: str | None = None) -> dict[str, Any]:
+    import numpy as np
+
+    from genor.methods import susie as S
+
+    with Run("coloc.susie", out, {"trait1": trait1, "trait2": trait2, "region": region, "lead": lead,
+                                  "window_kb": window_kb, "L": L, "coverage": coverage,
+                                  "min_abs_corr": min_abs_corr, "p1": p1, "p2": p2, "p12": p12,
+                                  "panel": panel}) as run:
+        s1, m1, reg = _susie_region_data(trait1, run, region, lead, window_kb, "trait1")
+        s2, m2, _ = _susie_region_data(trait2, run, reg, None, window_kb, "trait2")
+        n1, h1 = _susie_n(s1, m1, run)
+        n2, h2 = _susie_n(s2, m2, run)
+        shared = set(s1["variant_id"].astype(str)) & set(s2["variant_id"].astype(str))
+        s1 = s1[s1["variant_id"].astype(str).isin(shared)]
+        s2 = s2[s2["variant_id"].astype(str).isin(shared)]
+        if len(shared) < 2:
+            raise GenorError(f"The traits share {len(shared)} variants in {reg}.", code="coloc_too_few",
+                             hint="Both traits need rsIDs on the same build covering the region.")
+        a1, R1, i1 = S.panel_ld(s1, m1, run.path("work1"), panel)
+        a2, _, i2 = S.panel_ld(s2, m2, run.path("work2"), i1["panel"])  # same panel; ancestry re-checked
+        a2 = a2.set_index("variant_id")
+        keep = a1["variant_id"].isin(a2.index).to_numpy()
+        a1 = a1[keep].reset_index(drop=True)
+        R = R1[np.ix_(keep, keep)]  # pairwise r does not depend on the other extracted variants
+        a2 = a2.loc[a1["variant_id"]].reset_index()
+        assert (a2["effect_allele"].to_numpy() == a1["effect_allele"].to_numpy()).all()
+        info = {**i1, "n_variants_region": int(len(shared)), "n_matched": int(len(a1)),
+                "fraction_matched": round(len(a1) / len(shared), 4)}
+        _susie_record(run, info)
+        f1, v1, c1, sm1 = _susie_fit(a1, R, n1, L=L, coverage=coverage, min_abs_corr=min_abs_corr, run=run,
+                                     label="trait1_", rerun=True)
+        f2, v2, c2, sm2 = _susie_fit(a2, R, n2, L=L, coverage=coverage, min_abs_corr=min_abs_corr, run=run,
+                                     label="trait2_", rerun=True)
+        for lab, v, c in (("trait1", v1, c1), ("trait2", v2, c2)):
+            v.to_csv(run.path(f"{lab}_susie_variants.tsv"), sep="\t", index=False)
+            c.to_csv(run.path(f"{lab}_credible_sets.tsv"), sep="\t", index=False)
+            run.output(f"{lab}_variants", run.path(f"{lab}_susie_variants.tsv"))
+            run.output(f"{lab}_credible_sets", run.path(f"{lab}_credible_sets.tsv"))
+        _susie_warnings(run, info, sm1, m1.trait)
+        _susie_warnings(run, info, sm2, m2.trait)
+        run.cite("coloc", "coloc-susie")
+        res = S.coloc_susie(f1, f2, list(a1["variant_id"]), p1, p2, p12)
+        summary: dict[str, Any] = {"region": reg, "trait1": m1.trait, "trait2": m2.trait, **info,
+                                   "n_used": {m1.trait: n1, m2.trait: n2}, "n_source": {m1.trait: h1, m2.trait: h2},
+                                   "priors": {"p1": p1, "p2": p2, "p12": p12},
+                                   "prior_note": "coloc.susie defaults (p12 = 5e-6); genor coloc abf uses "
+                                                 "p12 = 1e-5, so the two PP.H4 are not on the same prior.",
+                                   "trait1_fit": sm1, "trait2_fit": sm2}
+        if res.empty:
+            summary["n_pairs"] = 0
+            summary["interpretation"] = ("No credible set for " + " or ".join(
+                m.trait for m, s in ((m1, sm1), (m2, sm2)) if not s["n_credible_sets"])
+                + ": coloc-SuSiE has nothing to test. Use genor coloc abf (single causal variant) instead.")
+            run.next_steps = [f"genor coloc abf {trait1} {trait2} --region {reg}"]
+        else:
+            pip1 = dict(zip(v1["variant_id"], v1["pip"], strict=True))
+            pip2 = dict(zip(v2["variant_id"], v2["pip"], strict=True))
+            res = res.assign(cs1="L" + res["idx1"].astype(str), cs2="L" + res["idx2"].astype(str),
+                             hit1_pip=res["hit1"].map(pip1), hit2_pip=res["hit2"].map(pip2))
+            res = res[["cs1", "cs2", "hit1", "hit1_pip", "hit2", "hit2_pip", "nsnps",
+                       "PP.H0", "PP.H1", "PP.H2", "PP.H3", "PP.H4"]]
+            res.to_csv(run.path("coloc_susie.tsv"), sep="\t", index=False)
+            run.output("coloc_pairs", run.path("coloc_susie.tsv"))
+            summary["n_pairs"] = len(res)
+            summary["pairs"] = res.round(6).to_dict(orient="records")
+            best = res.loc[res["PP.H4"].idxmax()]
+            summary["interpretation"] = (
+                f"Strongest pair {best['cs1']} x {best['cs2']}: PP.H4 = {best['PP.H4']:.3f}"
+                + (" (shared causal variant supported, > 0.8)." if best["PP.H4"] > 0.8 else "."))
+        run.summary = summary
+    return run.result()
+
+
 # ============================================================== MAGMA
 
 
@@ -719,6 +968,20 @@ def genes_run(out: Path, *, loci: Path | None = None, gene: list[str] | None = N
         summary: dict[str, Any] = {"mapping": "nearest protein-coding gene" if loci else "user-supplied genes",
                                    "build": build if loci else None, "n_loci": len(table) if loci else None,
                                    "n_genes": len(names), "genes": names[:60]}
+
+        def ann_warn(service: str, err: GenorError) -> None:
+            run.warn("gene_annotation_unavailable", f"Gene names and function summaries from {service} could not "
+                     f"be fetched ({err.code}: {err}); those columns are empty. Rerun later.", "warning")
+
+        ann = G.annotate(table, b if loci else None, ann_warn)
+        if len(ann):
+            ann.to_csv(run.output("annotations", run.path("gene_annotations.tsv")), sep="\t", index=False)
+            summary["annotations"] = {"n_named": int(ann["name"].notna().sum()),
+                                      "n_with_function": int(ann["function"].notna().sum())}
+            if summary["annotations"]["n_named"]:
+                run.cite("ensembl")
+            if summary["annotations"]["n_with_function"]:
+                run.cite("opentargets", "uniprot")
         if len(names) >= 2:
             try:
                 net = S.string_network(names, required_score=required_score)
@@ -743,7 +1006,7 @@ def genes_run(out: Path, *, loci: Path | None = None, gene: list[str] | None = N
                          f"{err}). Rerun later.", "serious")
             if enr:
                 pd.DataFrame(enr["terms"], columns=["source", "term_id", "name", "p_value", "term_size",
-                                                    "intersection_size"]).to_csv(
+                                                    "intersection_size", "genes"]).to_csv(
                     run.output("enrichment", run.path("enrichment.tsv")), sep="\t", index=False)
                 summary["enrichment"] = {k: enr[k] for k in ("n_terms", "gprofiler_version", "background")}
                 summary["enrichment"]["top"] = [{k: t[k] for k in ("source", "name", "p_value")}
@@ -813,3 +1076,11 @@ def guidance(topic: str | None = None) -> dict[str, Any]:
     from genor import skills
 
     return skills.guidance(topic)
+
+
+def plan(paths: list[Path]) -> dict[str, Any]:
+    """What can be run on these loaded traits, what is blocked and why, and what to ask the user.
+    Runs no analysis and downloads nothing (see genor.planning)."""
+    from genor.planning import plan as p
+
+    return p(paths)

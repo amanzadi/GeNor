@@ -112,7 +112,7 @@ Interpretation (detail in [references/ldsc-interpretation.md](references/ldsc-in
 
 Warnings: `ldsc_low_chi2` (serious), `ldsc_h2_weak` (h2 z < 4), `ldsc_intercept_high` (> 1.1,
 serious), `ldsc_intercept_low` (< 0.95), `ldsc_few_snps` (< 200,000 SNPs overlap the LD scores;
-LDSC expects about 1.2M HapMap3 SNPs), `ldsc_low_n_removed`, `rsid_from_position`,
+LDSC expects about 1M HapMap3 SNPs), `ldsc_low_n_removed`, `rsid_from_position`,
 `rg_cross_ancestry` (serious), `rg_negative_h2` (h2 <= 0 for one trait; rg undefined),
 `rg_out_of_bounds` (serious), `sample_overlap_signal`.
 

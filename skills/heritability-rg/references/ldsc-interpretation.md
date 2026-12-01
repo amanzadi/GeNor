@@ -40,7 +40,7 @@ Ratio is reported only when mean chi2 > 1 and is unstable when mean chi2 is clos
   in h2 or gencov, usually with weak h2.
 - |gencov intercept / SE| > 3 (`sample_overlap_signal`).
 - fewer than 200,000 SNPs overlapping the LD scores (`ldsc_few_snps`): SEs grow; the standard
-  HapMap3 set has about 1.2M SNPs.
+  HapMap3 set has about 1M SNPs.
 
 ## Liability scale
 

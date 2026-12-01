@@ -50,19 +50,21 @@ Open Targets runs SuSiE-based fine-mapping on many public GWAS. For a GRCh38 var
 (see `open-targets-triage`). Several credible sets for the same study near the locus indicate
 multiple signals in that study.
 
+### 4. Fine-map with SuSiE
+
+`genor finemap susie` models up to `L` signals at once with LD from the 1000 Genomes panel of the
+GWAS ancestry (see [susie-method.md](susie-method.md)). It is the main GeNor route for
+multi-signal loci; check its LD diagnostics first.
+
 ## Not in GeNor yet
 
 - **GCTA-COJO** conditional and joint analysis (Yang et al. 2012). The GCTA binary can be
   installed with `genor backend install gcta`, and the citation key `gcta-cojo` exists, but there
   is no `genor cojo` command. Planned for a later milestone.
-- **SuSiE / SuSiE-RSS** (Wang et al. 2020; Zou et al. 2022): multiple causal variants with an LD
-  matrix. Not in GeNor. Planned.
-- **coloc-SuSiE** (Wallace 2021) for colocalisation with multiple signals. Not in GeNor.
+- SuSiE with in-sample LD from the user's genotypes (GeNor reads summary statistics only).
 
-If the user needs these, say they are not in GeNor and that the usual route is to run them
-outside GeNor with an LD matrix from in-sample genotypes or a well-matched reference panel.
 LD mismatch between the GWAS and the reference panel is the main source of false signals in
-SuSiE-RSS and COJO; in-sample LD is preferred.
+SuSiE-RSS and COJO; in-sample LD is preferred where the user can compute it outside GeNor.
 
 ## How to report
 

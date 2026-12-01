@@ -136,7 +136,7 @@ genor --help
 | Tissue expression in the report | `genor setup genes --yes` | GTEx v8 median TPM, 6.6 MB |
 | condFDR / conjFDR | run GeNor on Python 3.13 with the pleioFDR port (below) | 262 MB template + 2.4 GB reference, ~12 GB RAM |
 | MAGMA | download from https://cncr.nl/research/magma/, then `genor backend add magma /path/to/magma` | licence forbids bundling |
-| COJO, SMR binaries | `genor backend install gcta` / `smr` | commands that drive them are on the roadmap |
+| COJO, SMR binaries | `genor backend install gcta` / `smr` | commands that drive them are on the roadmap (SMR/HEIDI is on hold) |
 
 pleioFDR (Python port, pinned commit):
 

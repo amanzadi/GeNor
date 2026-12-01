@@ -67,7 +67,7 @@ columns is `meta_results.tsv.gz`.
 
 `summary`: `scheme`, `n_studies`, `n_variants`, `n_in_all_studies`, `n_genome_wide_sig`,
 `alignment` (per study: rows, `flipped`, `allele_mismatch_dropped`), and for IVW
-`n_sig_with_high_I2` (genome-wide significant variants with I2 > 50%).
+`n_sig_with_high_I2` (genome-wide significant variants with I2 > 50%), `meta_no_beta` (warning: the sample-size scheme gives Z and P only, so the result cannot be MR or coloc input; clump or LDSC only), `meta_binary_counts` (info: case and control counts are not carried into the meta-analysed trait; give `--n-cases`/`--n-controls` when reusing it for liability-scale h2).
 
 Heterogeneity per variant (IVW only):
 

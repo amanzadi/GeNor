@@ -73,6 +73,12 @@ STRING v12 interactions among genes and PPI enrichment p-value.
 
 Ensembl VEP: most severe consequence and genes for up to 200 rsIDs.
 
+## `plan`(`paths`)
+
+Plan before running anything: for loaded trait directories (and optionally earlier run
+directories) what each analysis needs, what is blocked and the exact fix, MR exposure/outcome
+options, and the questions to ask the user. Runs nothing and downloads nothing.
+
 ## `read_run`(`run_dir`)
 
 Short result of a run directory (result.json) plus the list of files it wrote.
@@ -95,7 +101,7 @@ out must be inside the workspace.
 ## `run_analysis`(`method`, `params`, `wait_seconds`?)
 
 Run an analysis as a background job. method is one of:
-sumstats.load, sumstats.liftover, meta, ldsc.h2, ldsc.rg, clump, mr, pleio, finemap.abf, coloc.abf, magma.gene, magma.sets, genes.
+sumstats.load, sumstats.liftover, meta, ldsc.h2, ldsc.rg, clump, mr, pleio, finemap.abf, coloc.abf, finemap.susie, coloc.susie, magma.gene, magma.sets, genes.
 params use the CLI option names with underscores (see list_methods). Returns the result if done within
 wait_seconds, else a job_id to poll.
 
@@ -121,16 +127,18 @@ GeNor never downloads GWAS itself; the user downloads and gives a local path.
 
 | method | CLI | params |
 |---|---|---|
-| `sumstats.load` | `genor sumstats load` | file, trait, out, build, ancestry, n, n_cases, n_controls, population_prevalence, effect_type, columns{canonical:filecol}, maf, info, drop_mhc, allow_large_loss (default false: QC losing >=90% of variants is an error) |
+| `sumstats.load` | `genor sumstats load` | file, trait, out, build, ancestry, n, n_cases, n_controls, population_prevalence, effect_type, columns{canonical:filecol}, maf, info, drop_mhc, plots (default true: Manhattan and QQ), allow_large_loss (default false: QC losing >=90% of variants is an error) |
 | `sumstats.liftover` | `genor sumstats liftover` | trait, to (GRCh37|GRCh38), out |
 | `meta` | `genor meta run` | traits[list of trait dirs], scheme (ivw|samplesize), name, out |
 | `ldsc.h2` | `genor ldsc h2` | trait, pop_prev, intercept, ref, w, out |
 | `ldsc.rg` | `genor ldsc rg` | trait1, trait2, pop_prev1, pop_prev2, ref, w, out |
 | `clump` | `genor clump run` | trait, mode (plink|distance), preset (loci|mr), p1, r2, kb, panel, out |
-| `mr` | `genor mr run` | exposure, outcome, p_threshold, clump_mode (plink|distance), panel, instruments, exclude_mhc, overlap (none|partial|substantial|unknown), nboot, seed, out |
+| `mr` | `genor mr run` | exposure, outcome, p_threshold, clump_mode (plink|distance), panel, clump_r2, clump_kb, instruments, exclude_mhc, overlap (none|partial|substantial|unknown), nboot, seed, out |
 | `pleio` | `genor pleio run` | trait1, trait2, stat (condfdr|conjfdr), fdr, randprune_n, seed, keep_mhc, prepare_only, ref_mat, template, out |
 | `finemap.abf` | `genor finemap abf` | trait, region (chr:start-end) or lead, window_kb, p1, level, out |
 | `coloc.abf` | `genor coloc abf` | trait1, trait2, region or lead, window_kb, p1, p2, p12, out |
+| `finemap.susie` | `genor finemap susie` | trait, region (chr:start-end) or lead, window_kb, L (default 10), coverage (0.95), min_abs_corr (0.5), panel, out |
+| `coloc.susie` | `genor coloc susie` | trait1, trait2, region or lead, window_kb, L, coverage, min_abs_corr, p1, p2, p12 (default 5e-6), panel, out |
 | `magma.gene` | `genor magma gene` | trait, gene_loc, ref_bfile, up_kb, down_kb, out |
 | `magma.sets` | `genor magma sets` | genes_raw, set_annot or covar, out |
 | `genes` | `genor genes run` | loci (clump run dir) or gene[list of symbols] or genes_file, build, top, window_kb, required_score, sources (comma-separated), background (file), out |

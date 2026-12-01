@@ -79,12 +79,11 @@ Each row has `colocalisationMethod`, `h4` (coloc PP.H4, where the method is colo
 `eqtl`, `pqtl`, `sqtl`) and `traitFromSource`. The page returns the first `--n` rows of a possibly
 long list (1,852 for the example above), not necessarily the strongest; raise `--n` when needed.
 Open Targets fine-mapping uses SuSiE, so its colocalisations can handle multiple signals that
-GeNor's coloc ABF cannot.
+GeNor's coloc ABF cannot. For your own locus with several signals, `genor coloc susie` (needs an LD panel of the trait's ancestry) does the multi-signal analysis natively.
 
 ## Not in GeNor yet
 
-- SMR/HEIDI (summary-data MR with QTLs): `genor backend install smr` downloads the binary, but no
+- SMR/HEIDI (summary-data MR with QTLs; on hold): `genor backend install smr` downloads the binary, but no
   GeNor command runs it.
 - TWAS / PrediXcan / FUSION.
-- coloc-SuSiE.
 - Direct eQTL Catalogue or GTEx API queries.

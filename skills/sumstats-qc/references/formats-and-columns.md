@@ -4,7 +4,7 @@
 
 - Delimited text: tab, comma, whitespace, `;` or `|` (sniffed from the first lines). Leading
   `##` comment lines are skipped. Missing-value tokens: `NA`, `NaN`, `.`, empty, `-`.
-- Compression: `.gz`, `.bgz`, `.zip` (exactly one file inside).
+- Compression: `.gz`, `.bgz`, `.bz2`, `.xz`, `.zip` (exactly one file inside). `.zst` is refused with a hint to decompress or recompress with gzip.
 - Parquet (`.parquet`).
 - Single-trait GWAS-VCF (IEU OpenGWAS format): FORMAT fields `ES` (beta), `SE`, `LP` (-log10 P),
   `AF`, `SS` (N), `ID`. ALT is the effect allele. Multi-allelic rows are skipped. Multi-trait

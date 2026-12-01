@@ -6,6 +6,7 @@
 import json
 import re
 
+import pandas as pd
 import pytest
 
 from genor import backends, bundles, refdata
@@ -105,6 +106,12 @@ def test_genes_from_symbols_and_report(loaded_pair, gtex, tmp_path, monkeypatch)
     assert {"enrichment_default_background"} <= {w["code"] for w in r["warnings"]}
     for f in ("genes.tsv", "network.tsv", "enrichment.tsv", "expression.tsv"):
         assert (tmp_path / "genes" / f).exists()
+    ann = pd.read_csv(tmp_path / "genes" / "gene_annotations.tsv", sep="\t").set_index("gene")
+    assert ann.loc["PCSK9", "name"] == "proprotein convertase subtilisin/kexin type 9"
+    assert ann.loc["LDLR", "gene_id"] == "ENSG00000130164" and ann["function"].notna().all()
+    assert s["annotations"] == {"n_named": 3, "n_with_function": 3}
+    assert "uniprot" in {c["key"] for c in json.loads((tmp_path / "genes" / "manifest.json").read_text())["citations"]}
+    assert "PCSK9" in pd.read_csv(tmp_path / "genes" / "enrichment.tsv", sep="\t")["genes"].iloc[0]
 
     out = report_build([bmi, tmp_path / "genes"], tmp_path / "report.md", title="T </script><b>x")
     page = (tmp_path / "report.html").read_text()
@@ -121,6 +128,12 @@ def test_genes_from_symbols_and_report(loaded_pair, gtex, tmp_path, monkeypatch)
     g = data["genes"][0]
     assert g["expr"]["genes"] == ["PCSK9", "LDLR", "APOB"] and g["expr"]["tpm"][2] == [900.0, 0.0]
     assert len(g["edges"]) == s["network"]["n_edges"] and g["terms"]
+    # the gene table: names, function, top tissues, partners and terms per gene
+    genes_tab = page.split('id="genes"')[1].split('id="network"')[0]
+    assert "proprotein convertase subtilisin/kexin type 9" in genes_tab and "Liver (40)" in genes_tab
+    assert "STRING partners" in genes_tab and "enriched terms" in genes_tab and "not a test of enrichment" in genes_tab
+    md = (tmp_path / "report.md").read_text()
+    assert "## Findings" in md and "3 user-supplied genes" in md
 
 
 def test_remote_outage_keeps_the_gene_step(tmp_path, monkeypatch):
@@ -197,4 +210,22 @@ def test_report_links_themes_and_cell_types(gtex, tmp_path, monkeypatch):
     cite = _cite("X <b>. Nat Genet 2015. doi:10.1038/ng.3211")
     assert '<a href="https://doi.org/10.1038/ng.3211" target="_blank" rel="noopener">doi:10.1038/ng.3211</a>' in cite
     assert "&lt;b&gt;" in cite and "<b>" not in cite
-    assert re.search(r'<td><a href="https://www\.genenames\.org/[^"]+PCSK9" target="_blank" rel="noopener">PCSK9</a></td>', page)
+    # the symbol lookup found the Ensembl ID, so the gene opens its Ensembl page
+    assert re.search(r'<td><a href="https://www\.ensembl\.org/[^"]+ENSG00000169174" target="_blank" rel="noopener">PCSK9</a></td>', page)
+
+
+def test_annotation_outage_keeps_the_gene_step(tmp_path, monkeypatch):
+    import httpx
+
+    ok = _transport()
+    monkeypatch.setattr(H, "TRANSPORT", httpx.MockTransport(
+        lambda req: httpx.Response(500) if "opentargets" in req.url.host else ok.handle_request(req)))
+    r = genes_run(tmp_path / "g", gene=["PCSK9", "LDLR", "APOB"])
+    w = {x["code"]: x for x in r["warnings"]}
+    assert r["status"] == "ok" and w["gene_annotation_unavailable"]["severity"] == "warning"
+    assert "Open Targets" in w["gene_annotation_unavailable"]["message"]
+    assert r["summary"]["annotations"] == {"n_named": 3, "n_with_function": 0}
+    # a run from before gene_annotations.tsv existed still renders
+    (tmp_path / "g" / "gene_annotations.tsv").unlink()
+    report_build([tmp_path / "g"], tmp_path / "report.md")
+    assert "PCSK9" in (tmp_path / "report.html").read_text()

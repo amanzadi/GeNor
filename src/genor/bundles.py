@@ -33,16 +33,19 @@ COMPONENTS: dict[str, dict[str, Any]] = {
                  "enables": ["genor sumstats liftover"],
                  "refdata": ["chain-hg19-to-hg38", "chain-hg38-to-hg19"]},
     "clump-eur": {"title": "LD clumping for European-ancestry GWAS (PLINK 2 + 1000 Genomes EUR)",
-                  "enables": ["genor clump run", "genor mr run (LD-clumped instruments)"],
+                  "enables": ["genor clump run", "genor mr run (LD-clumped instruments)",
+                              "genor finemap susie", "genor coloc susie (LD for SuSiE-RSS)"],
                   "backends": ["plink2"], "refdata": ["g1000-eur"], "ancestry": "EUR"},
     "clump-eas": {"title": "LD clumping for East-Asian-ancestry GWAS (PLINK 2 + 1000 Genomes EAS)",
-                  "enables": ["genor clump run", "genor mr run (LD-clumped instruments)"],
+                  "enables": ["genor clump run", "genor mr run (LD-clumped instruments)",
+                              "genor finemap susie", "genor coloc susie (LD for SuSiE-RSS)"],
                   "backends": ["plink2"], "refdata": ["g1000-eas"], "ancestry": "EAS"},
     # AFR, AMR and SAS share one archive with all five 1000G populations: installing one installs all
     **{f"clump-{a.lower()}": {
         "title": f"LD clumping for {t}-ancestry GWAS (PLINK 2 + 1000 Genomes {a}, from the MRC IEU "
                  "five-population archive: one 1.5 GB download serves AFR, AMR and SAS)",
-        "enables": ["genor clump run", "genor mr run (LD-clumped instruments)"],
+        "enables": ["genor clump run", "genor mr run (LD-clumped instruments)",
+                              "genor finemap susie", "genor coloc susie (LD for SuSiE-RSS)"],
         "backends": ["plink2"], "refdata": ["g1000-ieu"], "ancestry": a}
        for a, t in (("AFR", "African"), ("AMR", "admixed American"), ("SAS", "South-Asian"))},
     "genes": {"title": "Tissue and cell-type expression of mapped genes (GTEx v8, Human Protein Atlas)",
@@ -57,7 +60,7 @@ COMPONENTS: dict[str, dict[str, Any]] = {
 }
 
 # Pinned binaries GeNor can download but has no command for yet.
-NOT_YET_USABLE = {"gcta": "COJO runs are not implemented yet", "smr": "SMR/HEIDI runs are not implemented yet"}
+NOT_YET_USABLE = {"gcta": "COJO runs are not implemented yet", "smr": "SMR/HEIDI is on hold: see the roadmap"}
 # `provides` keys in the registries that no genor command uses yet
 NOT_YET_METHODS = {"cojo", "smr", "ld"}
 

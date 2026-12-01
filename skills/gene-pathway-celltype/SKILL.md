@@ -1,6 +1,6 @@
 ---
 name: gene-pathway-celltype
-description: Move from GWAS loci to genes, pathways, and tissues or cell types - genor genes run (nearest gene per locus, STRING network, g:Profiler enrichment and GTEx tissue expression in one run that the report shows as interactive tabs), positional mapping (genor lookup genes), variant consequences (genor lookup vep), Open Targets L2G, MAGMA gene, gene-set and gene-property analysis (genor magma gene|sets), g:Profiler enrichment (genor lookup enrich) and STRING networks (genor lookup string). Use when the user asks which genes a locus implicates, what pathways or biology are enriched, which tissues or cell types are involved, or mentions MAGMA, GO, Reactome, KEGG, gene-set or PPI analysis.
+description: Move from GWAS loci to genes, pathways, and tissues or cell types - genor genes run (nearest gene per locus, gene names and functions, STRING network, g:Profiler enrichment, GTEx tissue and Human Protein Atlas cell-type expression in one run that the report shows as interactive tabs), positional mapping (genor lookup genes), variant consequences (genor lookup vep), Open Targets L2G, MAGMA gene, gene-set and gene-property analysis (genor magma gene|sets), g:Profiler enrichment (genor lookup enrich) and STRING networks (genor lookup string). Use when the user asks which genes a locus implicates, what pathways or biology are enriched, which tissues or cell types are involved, or mentions MAGMA, GO, Reactome, KEGG, gene-set or PPI analysis.
 ---
 # Loci to genes, pathways, tissues and cell types
 
@@ -18,7 +18,7 @@ own biases. GeNor offers:
 | Functional enrichment of a gene list | `genor lookup enrich` | Internet (g:Profiler) |
 | Protein interaction network | `genor lookup string` | Internet (STRING v12) |
 
-Not in GeNor yet: S-LDSC / LDSC-SEG partitioned heritability, TWAS (FUSION, S-PrediXcan), SMR,
+Not in GeNor yet: SMR/HEIDI (on hold), S-LDSC / LDSC-SEG partitioned heritability, TWAS (FUSION, S-PrediXcan),
 PoPS, FUMA-style eQTL / chromatin-interaction mapping, DEPICT. Say so when asked.
 
 ## When to use
@@ -50,7 +50,9 @@ PoPS, FUMA-style eQTL / chromatin-interaction mapping, DEPICT. Say so when asked
    MCP: `run_analysis(method="genes", params={"loci": "runs/clump_bmi", "out": "runs/genes_bmi"})`
    (or `"gene": ["FTO", "MC4R"]`). It writes `genes.tsv` (nearest protein-coding gene per index
    variant, distance, number of protein-coding genes in the window), `network.tsv` (STRING),
-   `enrichment.tsv` (g:Profiler) and, when the GTEx table is installed, `expression.tsv` (median TPM
+   `enrichment.tsv` (g:Profiler; its `genes` column lists the query genes in each term),
+   `gene_annotations.tsv` (`gene`, `gene_id`, `name` and `biotype` from Ensembl, `function` from
+   UniProt via Open Targets) and, when the GTEx table is installed, `expression.tsv` (median TPM
    in 54 tissues) and, when the Human Protein Atlas single-cell table is installed, `cells.tsv`
    (nCPM in 154 cell types, same layout; the summary has `cell_types` with its `unit`). Add the run directory to `genor report build` to get the Genes, Network, Pathways
    and Tissues & cells tabs. The steps below give finer control and other evidence.
@@ -110,7 +112,8 @@ PoPS, FUMA-style eQTL / chromatin-interaction mapping, DEPICT. Say so when asked
 | Cell-type expression | Human Protein Atlas v25 single-cell type nCPM, shown as is | Descriptive only (CC BY 4.0 data; cite Karlsson et al. 2021). It covers the cell types HPA sampled, not all cell types. |
 
 Citations: MAGMA (de Leeuw et al. 2015) is recorded in MAGMA run manifests, and `genes run` records
-Ensembl, STRING, g:Profiler, GTEx and the Human Protein Atlas with the versions it saw. The `lookup` commands do not create
+Ensembl, STRING, g:Profiler, GTEx, the Human Protein Atlas, and Open Targets and UniProt (gene
+function summaries) with the versions it saw. The `lookup` commands do not create
 run directories, so cite Ensembl VEP (McLaren et al. 2016), Open Targets (Buniello et al. 2025),
 STRING (Szklarczyk et al. 2023) and g:Profiler (Kolberg et al. 2023) by hand, with the date of the
 query and the `gprofiler_version` / `string_version` from the output.
@@ -144,8 +147,13 @@ query and the `gprofiler_version` / `string_version` from the output.
   (STRING's test of more interactions than expected for a random set of the same size and degree).
 - `genes run` summary: `mapping`, `build`, `n_loci`, `n_genes`, `genes`, `network` (`n_edges`,
   `ppi_enrichment`), `enrichment` (`n_terms`, `gprofiler_version`, `background`, `top`),
-  `expression` (`n_genes_matched`, `n_tissues`). A STRING p-value of 0 means below STRING's
-  precision (reported as p < 1e-16).
+  `expression` (`n_genes_matched`, `n_tissues`), `annotations` (`n_named`, `n_with_function`). A
+  STRING p-value of 0 means below STRING's precision (reported as p < 1e-16).
+- The report's Genes tab joins these per gene: name, biotype and function summary, locus and
+  distance, the three tissues (GTEx) and cell types (HPA) with the highest expression, the number of
+  STRING partners and of enriched terms (expand the function for the term names and partners).
+  "Top tissue" is where the gene is most expressed: descriptive, not enrichment. The function text
+  is UniProt's curated summary, not evidence that the gene acts in this trait.
 
 Details: [references/magma.md](references/magma.md),
 [references/enrichment-and-networks.md](references/enrichment-and-networks.md).
@@ -164,6 +172,7 @@ Details: [references/magma.md](references/magma.md),
 | `too_many` | > 200 rsIDs to VEP, or > 500 genes to STRING | Batch the calls. |
 | `network_unavailable` | STRING failed during `genes run` (serious); the run still finished without `network.tsv` | Rerun later; say in the answer that no network was drawn. |
 | `enrichment_unavailable` | g:Profiler failed during `genes run` (serious); the run still finished without `enrichment.tsv` | Rerun later; do not describe pathways from this run. |
+| `gene_annotation_unavailable` | Ensembl lookup or Open Targets failed during `genes run` (warning); the run finished with empty `name`/`biotype` or `function` columns in `gene_annotations.tsv` | Rerun later; do not describe gene functions from this run. |
 | `remote_unavailable` | Service down / 5xx after 3 retries | Retry later; report it. The GRCh37 Ensembl mirror is less reliable than GRCh38. |
 | `remote_bad_request` | API rejected the query | Check IDs and parameters. |
 | `needs_user_decision` (`genes run`) | Build of the loci unknown | Ask the user, pass `--build`. |

@@ -129,6 +129,40 @@ def genes_in_region(chrom: str, start: int, end: int, build: str = "GRCh37") -> 
              "start": g["start"], "end": g["end"], "strand": g["strand"]} for g in out]
 
 
+def _lookup_rows(out: dict[str, Any]) -> list[dict[str, Any]]:
+    return [{"gene_id": g["id"], "symbol": g.get("display_name"),
+             # "low density lipoprotein receptor [Source:HGNC Symbol;Acc:HGNC:6547]" -> the name
+             "description": (g.get("description") or "").split(" [Source:")[0] or None,
+             "biotype": g.get("biotype")} for g in out.values() if g]
+
+
+def gene_lookup(ids: list[str] | None = None, symbols: list[str] | None = None,
+                build: str = "GRCh38") -> list[dict[str, Any]]:
+    """Name (description) and biotype of genes by Ensembl ID or by symbol, 1000 per request.
+    Unknown IDs and symbols are left out."""
+    _, url = _ensembl(build)
+    head = {"Content-Type": "application/json", "Accept": "application/json"}
+    rows: list[dict[str, Any]] = []
+    for key, path, items in (("ids", "lookup/id", ids or []), ("symbols", "lookup/symbol/homo_sapiens", symbols or [])):
+        for i in range(0, len(items), 1000):
+            rows += _lookup_rows(request("POST", f"{url}/{path}", json={key: items[i:i + 1000]}, headers=head))
+    return rows
+
+
+def ot_functions(ensembl_ids: list[str]) -> dict[str, str]:
+    """First UniProt function description per target (Open Targets), without evidence tags."""
+    import re
+
+    q = "query($ids:[String!]!){targets(ensemblIds:$ids){id functionDescriptions}}"
+    out: dict[str, str] = {}
+    for i in range(0, len(ensembl_ids), 500):
+        for t in ot_query(q, {"ids": ensembl_ids[i:i + 500]})["targets"] or []:
+            if t.get("functionDescriptions"):
+                d = re.sub(r"\s*\{ECO:[^}]*\}|\s*\((?:PubMed|Ref\.)[^()]*\)", "", t["functionDescriptions"][0])
+                out[t["id"]] = re.sub(r"\s+([.,;])", r"\1", d).strip()
+    return out
+
+
 # ----------------------------------------------------------------- STRING
 
 
@@ -152,15 +186,21 @@ def string_network(genes: list[str], species: int = 9606, required_score: int = 
 def gprofiler(genes: list[str], background: list[str] | None = None,
               sources: list[str] | None = None, threshold: float = 0.05) -> dict[str, Any]:
     body: dict[str, Any] = {"organism": "hsapiens", "query": genes, "user_threshold": threshold,
-                            "significance_threshold_method": "g_SCS", "no_evidences": True,
+                            "significance_threshold_method": "g_SCS", "no_evidences": False,
                             "sources": sources or ["GO:BP", "GO:MF", "GO:CC", "REAC", "KEGG", "HPA"]}
     if background:
         body["domain_scope"] = "custom"
         body["background"] = background
     out = request("POST", GPROFILER_URL, json=body)
+    # with evidences, each term's "intersections" lines up with the query's mapped Ensembl IDs
+    q = next(iter((out.get("meta", {}).get("genes_metadata", {}).get("query") or {}).values()), {})
+    sym = {i: s for s, ids in (q.get("mapping") or {}).items() for i in ids}
+    ensgs = q.get("ensgs") or []
     res = [{"source": r["source"], "term_id": r["native"], "name": r["name"],
             "p_value": r["p_value"], "term_size": r["term_size"],
-            "intersection_size": r["intersection_size"]} for r in out.get("result", [])]
+            "intersection_size": r["intersection_size"],
+            "genes": ",".join(dict.fromkeys(sym.get(g, g) for g, ev in zip(ensgs, r.get("intersections") or [], strict=False) if ev))}
+           for r in out.get("result", [])]
     res.sort(key=lambda r: r["p_value"])  # the 100 kept are the most significant
     meta = out.get("meta", {})
     return {"n_terms": len(res), "terms": res[:100],

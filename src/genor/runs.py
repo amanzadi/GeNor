@@ -35,7 +35,8 @@ _HASH_LIMIT = 4 * 1024**3  # don't hash inputs larger than 4 GB (record size + m
 
 
 def now() -> str:
-    return _dt.datetime.now(_dt.UTC).isoformat(timespec="seconds")
+    # milliseconds: the report orders steps by start time, and quick steps share a second
+    return _dt.datetime.now(_dt.UTC).isoformat(timespec="milliseconds")
 
 
 def sha256_file(path: Path, limit: int = _HASH_LIMIT) -> str | None:

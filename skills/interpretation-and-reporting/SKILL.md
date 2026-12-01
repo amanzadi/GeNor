@@ -8,10 +8,14 @@ Every GeNor analysis writes a run directory with `manifest.json` (inputs with SH
 versions, reference data, backends, warnings, decisions for the human, outputs, citations) and
 `result.json`. `genor report build` turns one or more run directories into `report.md` and
 `report.html`. The HTML is one self-contained file (figures and tables embedded) with tabs:
-Overview (key numbers, traits, serious warnings, open decisions), Methods, Results, Caveats, Files,
-References, and, when a `genor genes run` directory is included, Genes, Network (interactive
-STRING graph), Pathways and Tissues & cells (GTEx heatmap, Human Protein Atlas terms). Tables sort,
-filter and download as CSV; figures download as PNG or SVG; "Save as PDF" prints every tab. The
+Overview (the notice, **Findings**: one statement per analysis in pipeline order with its serious
+warnings and warnings; **Not in this report**: analyses that were not run, each with the command that
+adds it; **Decisions left to you**), Methods (a numbered sequence of the runs in order, then a methods
+summary), Results (one block per analysis), Caveats, Files, References, and, when a `genor genes run`
+directory is included, Genes, Network (interactive STRING graph), Pathways and Tissues & cells (GTEx and
+Human Protein Atlas expression). Each tab with two or more sections has its own "On this page" outline;
+light and dark themes. Tables sort, filter and download as CSV; figures download as PNG or SVG; "Save as
+PDF" prints every tab in the light theme. The
 agent's job is to add the interpretation the tool cannot: correct scales,
 caveats, and wording that does not overstate.
 
@@ -36,7 +40,18 @@ caveats, and wording that does not overstate.
 1. Collect run directories: `genor runs --json`.
 2. Review each run's `warnings` (severity `info`, `warning`, `serious`) and `ask_user`. Resolve
    open decisions with the user before interpreting. Never answer them yourself.
-3. Build the report. Put the output file in a directory that contains the run directories so
+3. **Agree the content with the user before building.** The report contains exactly the run
+   directories you pass, so list them for the user as sections in plain words, for example:
+   "Overview and Traits table (BMI, MDD QC); SNP heritability for both; genetic correlation;
+   MR BMI to MDD with its STROBE-MR checklist; 42 BMI loci; Genes, Network, Pathways and Tissues
+   tabs from the gene mapping". `genor plan <traits> <run dirs> --json` gives each analysis's
+   `adds_to_report` text and asks the same question. Then ask:
+   - whether to add or leave out anything (exploratory runs, failed runs, a second MR direction);
+   - whether to include gene-level follow-up (it is nearest-gene mapping, a hypothesis);
+   - the title, and the facts only they can give (phenotype definitions, cohorts).
+   Build only after they answer. The procedure for every checkpoint is in skill `genor`
+   ("Agree the plan with the user").
+4. Build the report. Put the output file in a directory that contains the run directories so
    figure links are relative and the HTML is portable:
    ```bash
    genor report build runs/bmi runs/clump_bmi runs/fm_bmi_rs796513 runs/coloc_bmi_mdd_rs2237324 \
@@ -44,14 +59,18 @@ caveats, and wording that does not overstate.
    ```
    MCP: `report_build(run_dirs=[...], out="runs/report.md", title="...")`.
    Output: `markdown`, `html`, `n_runs`, `n_citations`.
-4. Add an interpretation section in your own words (the report contains numbers, not
+5. Add an interpretation section in your own words (the report contains numbers, not
    conclusions). Use the templates in
    [references/writing-results.md](references/writing-results.md).
-5. Add lookup results and their citations by hand (see Reading the output).
-6. For MR runs, point the user to the STROBE-MR checklist in the report and list the items marked
+6. Add lookup results and their citations by hand (see Reading the output).
+7. For MR runs, point the user to the STROBE-MR checklist in the report and list the items marked
    **HUMAN** that they must complete (see `mendelian-randomisation`).
-7. Give the user the paths to `report.md` and `report.html`, and the list of open caveats. Tell
-   them to open the HTML in a browser; "Save as PDF" there makes the PDF.
+8. Give the user the paths to `report.md` and `report.html`. Tell them to open the HTML in a
+   browser; "Save as PDF" there makes the PDF.
+9. Close with a short summary in your words: the main findings with uncertainty and scale, every
+   serious warning and open caveat, which decisions were the user's (direction, overlap,
+   thresholds, loci), and what was **not** run and why (blocked by a download or tool the user
+   declined, a missing fact, not chosen, or not in GeNor).
 
 ## Defaults and why
 
@@ -72,8 +91,8 @@ caveats, and wording that does not overstate.
 
 ## Decision points
 
-- **Ask the user which runs belong in the report** (exploratory and failed runs are included if
-  passed; a failed run shows its error).
+- **Ask the user which runs belong in the report** (step 3; exploratory and failed runs are
+  included if passed; a failed run shows its error).
 - **Ask the user to answer every open `ask_user`** (build, ancestry, N, population prevalence,
   sample overlap). Report unanswered ones as open limitations.
 - **Ask the user for the facts only they know**: phenotype definitions, cohorts, consent and data

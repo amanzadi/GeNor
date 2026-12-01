@@ -92,6 +92,14 @@ A Z-only file loads, but it has no beta/SE, so MR cannot use it.
   `--n-controls` each set to Neff/2. Confirm before doing it.
 - **Ask the user** whether the effect column is OR or beta when GeNor asks (exit 3), unless the
   README states it; then pass `--effect-type or|beta`.
+- **Ask, do not choose,** whenever the mapping or the trait is ambiguous: two candidate columns
+  for one field (`N` and `Neff`, `P` and `P_BOLT_LMM_INF`, `BETA` and `OR`), a `columns_detected`
+  entry you doubt, a `build_conflict`, a binary-sounding phenotype loaded without case/control
+  counts, or file names that do not say which trait is which. Show the evidence, then reload with
+  `--col`, `--build`, `--n-cases/--n-controls` or the right `--trait`. Examples and the rest of
+  the checkpoints: skill `genor` ("When you are unsure, ask instead of choosing").
+- After loading every file, run `genor plan <trait dirs> --json` and agree the analyses with the
+  user (skill `genor`, "Agree the plan with the user").
 
 ## Reading the output
 
@@ -134,7 +142,7 @@ beta/SE disagree; SE on another scale or P GC-corrected), `build_unknown`, `buil
 `n_missing`, `ancestry_unknown`, `qc_removed_many` (serious: 30% to 50% removed; above 50% only `qc_large_loss` fires; usually a mis-mapped
 frequency or INFO column), `inflation_high`, `deflation`, `few_variants`, `no_eaf`, `mhc_present`,
 `nonpositive_or`, `se_from_p`, `z_recomputed`, `p_from_z`, `column_note`,
-`qc_large_loss` (serious: >50% removed, reasons with counts, largest first; also adds an `ask_user` entry: put it to the human; also raised when `--allow-large-loss` overrides the 90% error), `position_column_missing` (serious: chromosome or position column not detected; map it with `--col`), `build_from_header` (build taken from a column name like `Position_hg19`; positions could not confirm it), `liftover_many_unmapped` (>5% did not map), `p_underflow` (P below 1e-308 read as 0; set to 1e-300).
+`qc_large_loss` (serious: >50% removed, reasons with counts, largest first; also adds an `ask_user` entry: put it to the human; also raised when `--allow-large-loss` overrides the 90% error), `position_column_missing` (serious: chromosome or position column not detected; map it with `--col`), `build_from_header` (build taken from a column name like `Position_hg19`; positions could not confirm it), `liftover_many_unmapped` (>5% did not map), `p_underflow` (P below 1e-308 read as 0; set to 1e-300), `n_overridden` (warning: `--n` replaced the file's per-variant N column; check the file's N is not the better value).
 
 A silent failure to watch for: the wrong allele mapped as effect allele. Nothing errors, but every
 sign is flipped. Symptoms later: harmonisation `allele_mismatch`, MR or rg with an implausible sign.
@@ -143,7 +151,7 @@ Check `columns_detected` against the README every time.
 ## What not to conclude
 
 - A high lambda_GC alone does not show confounding; a low one does not prove a clean GWAS.
-- `build_inferred` is evidence from ~300 marker SNPs, not a guarantee; it can fail on sparse files.
+- `build_inferred` is evidence from a table of about 3,950 marker SNPs (the `markers` number in the evidence is how many were used: those matched by rsID when the file has IDs, otherwise the whole table), not a guarantee; it can fail on sparse files.
 - QC passing does not validate phenotype definition, ancestry labels or the effect allele.
 
 ## Related skills

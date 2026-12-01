@@ -75,3 +75,6 @@ report.html
 
 # Local copies of other projects
 pleiofdr-python-port/
+
+# graphify knowledge-graph output (local only)
+graphify-out/

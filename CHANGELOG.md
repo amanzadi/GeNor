@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.2.0 (2026-12-01)
+
+- `genor plan` (MCP `plan`): reads the loaded traits and finished runs, runs nothing and downloads
+  nothing, and lists what each analysis needs, what is blocked and why, and the questions to put to
+  the user. The skills and `commands/plan.md` now follow plan-then-ask: propose, let the user choose,
+  then run.
+- SuSiE-RSS fine-mapping (`genor finemap susie`) and coloc-SuSiE (`genor coloc susie`), native, with LD
+  from the 1000 Genomes panel of the trait's ancestry. Checked against susieR 0.14.2 and coloc 5.2.3
+  (golden tests). They stop rather than guess N, rsIDs, build or ancestry.
+- `genor genes run` writes gene annotations (`gene_annotations.tsv`: names and function summaries);
+  if the service is down the run finishes with `gene_annotation_unavailable`.
+- Report rebuilt again: Findings (one statement per analysis), a Results block per analysis, a numbered
+  Methods sequence with a methods summary, "Not in this report" (analyses not run, with the command that
+  adds each), and an "On this page" outline for each tab, in light and dark themes.
+- One documentation page per method under `docs/methods/`, with a defaults and validation page; the
+  report page is `methods/report.md`.
+- Run start times are recorded in milliseconds, so quick steps keep their order in the report.
+- New citation key `liability-scale` (Lee et al. 2011) in `citations.toml`.
+- Skills and docs: corrected the Open Targets search options and `not_found` for an unknown study locus,
+  the MR clumping summary key, accepted compressions (`.bz2`, `.xz`; `.zst` refused), the build-marker
+  count, the HapMap3 SNP count, and added the warning and error codes that were undocumented. The MCP
+  descriptions of `mr` and `sumstats.load` list `clump_r2`, `clump_kb` and `plots`.
+- SMR/HEIDI and MiXeR are on hold until they run on both macOS and Linux (see the roadmap).
+
 ## 0.1.1 (2026-11-30)
 
 - `genor setup`: choose what to install, with licences, download and on-disk sizes; shared items

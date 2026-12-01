@@ -27,6 +27,8 @@ gene-level follow-up, with a reproducible record of every step. It installs with
 > GeNor is research software for academic use. It is not a medical device and must not be used
 > for clinical decisions, diagnosis, or commercial services.
 
+**Documentation:** <https://amanzadi.github.io/GeNor/>. Start with the [methods overview](https://amanzadi.github.io/GeNor/methods/): one page per method with requirements, inputs, outputs, how to read the result, warnings and references.
+
 - **Summary statistics only.** GeNor refuses individual-level genotype data. You bring your own
   GWAS files; GeNor tells you where to find them (`genor sumstats sources`) but never downloads
   GWAS or handles tokens.
@@ -91,8 +93,9 @@ genor genes run --loci runs/clump --out runs/genes   # nearest genes, STRING net
 genor report build runs/bmi runs/mdd runs/rg runs/mr runs/clump runs/genes --out report.md
 ```
 
-Open `report.html`: one self-contained file with tabs for the overview, methods, results, genes,
-an interactive gene network, pathways, tissues, caveats and references, and a Save as PDF button.
+Open `report.html`: one self-contained file with tabs for the overview (findings, what was not run), methods,
+results, genes, an interactive gene network, pathways, tissues and cells, caveats and references, in
+light and dark themes, and a Save as PDF button.
 (For the simulated example the genes are placeholders, and the report says so.)
 
 What comes back (truth in parentheses):
@@ -111,22 +114,26 @@ from the run, the ones it can partly fill, and the ones only the authors can wri
 
 ## What is included
 
-| Area | Method | How |
-|---|---|---|
-| Sumstats | load any common format (incl. GWAS-VCF, PLINK 2, REGENIE, SAIGE, METAL, FinnGen), standardise to GWAS-SSF columns, infer build, QC, liftover, Manhattan/QQ | native |
-| Meta-analysis | fixed-effect IVW, DerSimonian-Laird random effects, Q, I², tau², sample-size weighted Z | native (METAL cannot be redistributed) |
-| Heritability, rg | LDSC h2 (observed and liability scale) and genetic correlation | vendored LDSC regression code + Zenodo reference files |
-| Loci | LD clumping against 1000 Genomes (EUR, EAS); distance-only fallback | PLINK 2 (auto-downloaded) |
-| Mendelian randomisation | IVW, MR-Egger (+ intercept, I²_GX), weighted median, weighted/simple mode, Wald ratios, leave-one-out, Cochran's Q, Steiger, F statistics, plots, STROBE-MR | native |
-| Pleiotropy | condFDR / conjFDR | [pleioFDR Python port](https://github.com/espenhgn/pleiofdr/tree/python-port) (optional, Python ≥ 3.13) |
-| Fine-mapping | Wakefield ABF, credible sets | native |
-| Colocalisation | coloc ABF (H0–H4) | native |
-| Gene analysis | MAGMA gene, gene-set, gene-property | MAGMA, installed by the user (licence forbids bundling) |
-| Lookups | Open Targets Platform (targets, diseases, credible sets, L2G, coloc), Ensembl VEP and genes in region, STRING v12, g:Profiler | public APIs, no keys |
-| Genes, networks, pathways, tissues | nearest gene per locus, STRING network, g:Profiler enrichment, GTEx v8 tissue and Human Protein Atlas cell-type expression (`genor genes run`) | public APIs + GTEx table |
-| Reports | Markdown, and a self-contained tabbed HTML report with interactive network, pathway and tissue views, light and dark themes, links to the source databases, CSV/PNG/SVG downloads and Save as PDF | native |
+Each method links to its page on the documentation site.
 
-Not yet in GeNor: SuSiE-RSS, COJO runs, SMR/HEIDI runs, QTL API lookups, MR-PRESSO, MVMR,
+| Method | What it gives you | How |
+|---|---|---|
+| [Loading, QC, liftover](https://amanzadi.github.io/GeNor/methods/sumstats/) | Load any common format (GWAS-VCF, PLINK 2, REGENIE, SAIGE, METAL, FinnGen), infer the build, QC, liftover, Manhattan/QQ | native |
+| [Meta-analysis](https://amanzadi.github.io/GeNor/methods/meta-analysis/) | Fixed-effect IVW, DerSimonian-Laird random effects, Q, I², tau², sample-size weighted Z | native |
+| [LDSC heritability and rg](https://amanzadi.github.io/GeNor/methods/ldsc/) | SNP heritability (observed and liability scale), genetic correlation, intercepts | vendored LDSC code + Zenodo reference files (EUR, EAS) |
+| [Clumping](https://amanzadi.github.io/GeNor/methods/clumping/) | Independent loci; MR instruments | PLINK 2 + 1000 Genomes (EUR, EAS, AFR, AMR, SAS); distance-only fallback |
+| [Mendelian randomisation](https://amanzadi.github.io/GeNor/methods/mendelian-randomisation/) | IVW, MR-Egger, weighted median/mode, Steiger, plots, STROBE-MR checklist | native |
+| [condFDR / conjFDR](https://amanzadi.github.io/GeNor/methods/pleiofdr/) | Conditional and shared loci for two traits | [pleioFDR Python port](https://github.com/espenhgn/pleiofdr/tree/python-port) (optional, Python ≥ 3.13) |
+| [Planning (`genor plan`)](https://amanzadi.github.io/GeNor/methods/) | Reads the loaded traits, runs nothing, and lists what each analysis needs, what is blocked and which questions to put to you | native |
+| [Fine-mapping](https://amanzadi.github.io/GeNor/methods/fine-mapping/) | Wakefield ABF posteriors and credible sets | native |
+| [Fine-mapping with SuSiE-RSS](https://amanzadi.github.io/GeNor/methods/susie/) | Several signals per locus: PIPs and a credible set per signal, with LD from the 1000 Genomes panel | native, checked against susieR 0.14.2 |
+| [Colocalisation](https://amanzadi.github.io/GeNor/methods/colocalisation/) | coloc ABF, H0 to H4; coloc-SuSiE for loci with several signals | native, checked against coloc 5.2.3 |
+| [MAGMA](https://amanzadi.github.io/GeNor/methods/magma/) | Gene, gene-set and gene-property analysis | MAGMA, installed by you (licence forbids bundling) |
+| [Genes, networks, pathways, tissues](https://amanzadi.github.io/GeNor/methods/genes/) | Nearest gene per locus, STRING network, g:Profiler enrichment, GTEx and Human Protein Atlas expression | public APIs + GTEx and HPA tables |
+| [Database lookups](https://amanzadi.github.io/GeNor/methods/lookups/) | Open Targets (targets, diseases, credible sets, L2G, coloc), Ensembl VEP and genes in a region, STRING, g:Profiler | public APIs, no keys |
+| [Reports and write-up](https://amanzadi.github.io/GeNor/methods/report/) | Markdown and a self-contained tabbed HTML report with warnings, decisions and references | native |
+
+Not yet in GeNor: COJO runs, SMR/HEIDI (on hold), QTL API lookups, MR-PRESSO, MVMR,
 partitioned LDSC, LAVA, MiXeR, PRS weights. See the [roadmap](docs/roadmap.md).
 
 ## How agents use it
@@ -151,7 +158,7 @@ Browse the docs at **<https://amanzadi.github.io/GeNor/>**, or read them here:
 
 - [Installation for each agent](docs/install.md)
 - [CLI reference](docs/cli.md) and [MCP tools](docs/mcp.md)
-- [Methods, defaults and validation](docs/methods.md), [validation details](docs/validation.md)
+- [Methods: one page per method](https://amanzadi.github.io/GeNor/methods/) ([source](docs/methods/index.md)), [defaults](docs/methods/defaults.md), [validation](docs/validation.md)
 - [Reference data and external tools](docs/reference-data.md)
 - [Where to find GWAS summary statistics](docs/data-sources.md)
 - [Architecture](docs/architecture.md), [roadmap](docs/roadmap.md), [contributing](CONTRIBUTING.md)
