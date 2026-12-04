@@ -67,6 +67,63 @@ column = "baseL2"
 provides = ["ldsc.h2", "ldsc.rg"]
 citation = "ldsc-ref-zenodo"
 
+[ldsc-baselineld-eur]
+description = "S-LDSC baselineLD v2.2 model (97 annotations), 1000G Phase 3 EUR: LD scores for HapMap3 SNPs, .annot files and M_5_50 counts (partitioned h2; pairs with ldsc-weights-eur and ldsc-frq-eur)"
+url = "https://zenodo.org/api/records/10515792/files/1000G_Phase3_baselineLD_v2.2_ldscores.tgz/content"
+hash = "sha256:f7f4596eedf7e7598dc153203abbbb59539e664d0ae5caa1c195bc3a6031cac4"
+size = 675845447
+disk = 685268202
+build = "GRCh37"
+ancestry = "EUR"
+licence = "CC BY 4.0"
+unpack = "tgz"
+prefix = "baselineLD."
+provides = ["ldsc.partitioned"]
+citation = "baselineld"
+
+[ldsc-frq-eur]
+description = "1000G Phase 3 EUR allele frequencies (.frq) for the S-LDSC annotation SNPs: selects the MAF > 5% SNPs for the overlap matrix and enrichment (LDSC --frqfile-chr)"
+url = "https://zenodo.org/api/records/10515792/files/1000G_Phase3_frq.tgz/content"
+hash = "sha256:ce0539686811151b820b8105dbe00e6371a79cf433c6545423ca26a9e7416b7f"
+size = 85939688
+disk = 508860424
+build = "GRCh37"
+ancestry = "EUR"
+licence = "CC BY 4.0"
+unpack = "tgz"
+prefix = "1000G_Phase3_frq/1000G.EUR.QC."
+provides = ["ldsc.partitioned"]
+citation = "ldsc-ref-zenodo"
+
+[ldsc-baseline-eur]
+description = "S-LDSC baseline model v1.2 (53 annotations), 1000G Phase 3 EUR: LD scores for HapMap3 SNPs and M_5_50 counts (the baseline LDSC-SEG cell-type analyses condition on)"
+url = "https://zenodo.org/api/records/10515792/files/1000G_Phase3_baseline_v1.2_ldscores.tgz/content"
+hash = "sha256:a2d29868b0517110b1f76b6ffa4bf92bae0536a1086ad0c86190a9b8b556312a"
+size = 636152310
+disk = 638808427
+build = "GRCh37"
+ancestry = "EUR"
+licence = "CC BY 4.0"
+unpack = "tgz"
+prefix = "baseline_v1.2/baseline."
+provides = ["ldsc.cts"]
+citation = "ldsc-ref-zenodo"
+
+[ldsc-panukb]
+description = "Pan-UKB LD scores for HapMap3 SNPs (MHC excluded) with M_5_50, one genome-wide file per UK Biobank population (AFR, AMR, CSA, EAS, EUR, MID), computed in-sample from UK Biobank participants: LDSC --ref-ld and --w-ld for AFR, AMR and (by proxy, CSA) SAS GWAS. Zenodo mirror of the rsID files of Pan-UKB's UKBB.ALL.ldscore.tar.gz; the LD score files were checked byte-identical, and all six M_5_50 equal to the Pan-UKB originals on 2026-12-04"
+url = "https://zenodo.org/api/records/10666891/files/ld_scores.tar.gz/content"
+hash = "sha256:4d39ce75888fb5d3c7cf853d48d6a062fef8f302d77fd2fb7d2c17867a545081"
+size = 80793978
+disk = 82238660
+build = "GRCh37"
+ancestry = "AFR, AMR, CSA, EAS, EUR, MID"
+panels = ["AFR", "AMR", "CSA", "EAS", "EUR", "MID"]
+licence = "CC BY 4.0 (Pan-UKB downloads page and the Zenodo mirror); Pan-UKB asks for attribution to Pan-UKB and UK Biobank, that UK Biobank terms of use are respected and that no one attempts to re-identify participants"
+unpack = "tgz"
+prefix = "ld_scores/UKBB.{pop}.rsid"
+provides = ["ldsc.h2", "ldsc.rg"]
+citation = "pan-ukb"
+
 [g1000-eur]
 description = "1000 Genomes Phase 3 EUR genotypes in PLINK format (LD reference for clumping and LD lookups; 489 samples)"
 url = "https://zenodo.org/api/records/10515792/files/1000G_Phase3_plinkfiles.tgz/content"
@@ -108,7 +165,7 @@ panels = ["AFR", "AMR", "EAS", "EUR", "SAS"]
 licence = "No licence stated by MRC IEU; derived from 1000 Genomes Phase 3, which IGSR releases without restrictions on use (cite the 1000 Genomes Project)"
 unpack = "tgz"
 prefix = "auto"
-provides = ["clump", "ld", "finemap.susie", "coloc.susie"]
+provides = ["clump", "ld", "cojo", "finemap.susie", "coloc.susie"]
 citation = "opengwas"
 
 [chain-hg19-to-hg38]

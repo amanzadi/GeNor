@@ -56,11 +56,17 @@ multiple signals in that study.
 GWAS ancestry (see [susie-method.md](susie-method.md)). It is the main GeNor route for
 multi-signal loci; check its LD diagnostics first.
 
+### 5. Count the signals with COJO
+
+`genor cojo run --region chr:start-end` selects independent signals stepwise with GCTA-COJO
+(Yang et al. 2012) and gives each one's joint effect (`bJ`, `bJ_se`, `pJ`). Use it to check how
+many signals SuSiE or clumping suggests. The 1000 Genomes panel is small, so every run warns
+(`cojo_small_reference`, serious) and the joint effects are approximate. The trait needs
+`effect_allele_frequency`, N and rsIDs; GCTA is installed with `genor setup cojo --yes`. See
+[docs/methods/cojo.md](../../../docs/methods/cojo.md).
+
 ## Not in GeNor yet
 
-- **GCTA-COJO** conditional and joint analysis (Yang et al. 2012). The GCTA binary can be
-  installed with `genor backend install gcta`, and the citation key `gcta-cojo` exists, but there
-  is no `genor cojo` command. Planned for a later milestone.
 - SuSiE with in-sample LD from the user's genotypes (GeNor reads summary statistics only).
 
 LD mismatch between the GWAS and the reference panel is the main source of false signals in

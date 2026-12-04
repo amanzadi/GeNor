@@ -18,6 +18,8 @@ OT_URL = "https://api.platform.opentargets.org/api/v4/graphql"
 ENSEMBL = {"GRCh38": "https://rest.ensembl.org", "GRCh37": "https://grch37.rest.ensembl.org"}
 STRING_URL = "https://version-12-0.string-db.org/api"
 GPROFILER_URL = "https://biit.cs.ut.ee/gprofiler/api/gost/profile/"
+GTEX_URL = "https://gtexportal.org/api/v2"
+GTEX_GENCODE = {"gtex_v10": "v39", "gtex_v8": "v26"}  # the GENCODE release each dataset's gene IDs carry
 
 
 # ----------------------------------------------------------------- Open Targets
@@ -107,9 +109,15 @@ def vep(rsids: list[str], build: str = "GRCh38") -> list[dict[str, Any]]:
     for v in out:
         tc = v.get("transcript_consequences") or []
         genes = sorted({t.get("gene_symbol") for t in tc if t.get("gene_symbol")})
+        per_gene: dict[str, dict[str, Any]] = {}
+        for t in tc:
+            if t.get("gene_id"):
+                g = per_gene.setdefault(t["gene_id"], {"gene_id": t["gene_id"], "symbol": t.get("gene_symbol"), "terms": set()})
+                g["terms"].update(t.get("consequence_terms") or [])
         rows.append({"id": v.get("id"), "most_severe_consequence": v.get("most_severe_consequence"),
                      "location": f"{v.get('seq_region_name')}:{v.get('start')}",
-                     "genes": genes[:10]})
+                     "genes": genes[:10],
+                     "gene_consequences": [{**g, "terms": sorted(g["terms"])} for g in per_gene.values()]})
     return rows
 
 
@@ -206,3 +214,26 @@ def gprofiler(genes: list[str], background: list[str] | None = None,
     return {"n_terms": len(res), "terms": res[:100],
             "gprofiler_version": meta.get("version"),
             "background": "custom" if background else "annotated genes (default)"}
+
+
+# ----------------------------------------------------------------- GTEx Portal
+
+
+def gtex_eqtls(gene: str, dataset: str = "gtex_v10", tissue: str | None = None) -> dict[str, Any]:
+    """Significant single-tissue eQTLs of one gene (symbol or Ensembl ID) from the GTEx Portal API v2.
+    One page of 250 rows; GRCh38 positions; nes is the normalised effect size of the alt allele."""
+    if dataset not in GTEX_GENCODE:
+        raise GenorError(f"Unknown GTEx dataset {dataset}", code="bad_param", hint=f"Use one of {', '.join(GTEX_GENCODE)}.")
+    g = request("GET", f"{GTEX_URL}/reference/gene", params={
+        "geneId": gene, "gencodeVersion": GTEX_GENCODE[dataset], "genomeBuild": "GRCh38/hg38"})["data"]
+    if not g:
+        raise GenorError(f"Gene {gene} not found in {dataset}", code="not_found", hint="Use a HGNC symbol or Ensembl gene ID.")
+    q = {"gencodeId": g[0]["gencodeId"], "datasetId": dataset, "itemsPerPage": 250}
+    if tissue:
+        q["tissueSiteDetailId"] = tissue
+    out = request("GET", f"{GTEX_URL}/association/singleTissueEqtl", params=q)
+    rows = [{"tissue": r["tissueSiteDetailId"], "rsid": r.get("snpId"), "variant": r["variantId"], "position": r["pos"],
+             "p_value": r["pValue"], "nes": r["nes"]} for r in out["data"]]
+    n = out["paging_info"]["totalNumberOfItems"]
+    return {"gene": g[0]["geneSymbol"], "gene_id": g[0]["gencodeId"], "dataset": dataset, "n_total": n, "eqtls": rows,
+            "note": "Significant single-tissue eQTLs only" + (f"; the first {len(rows)} of {n} are shown. Name a tissue." if n > len(rows) else ".")}

@@ -59,9 +59,12 @@ nav:
       - condFDR and conjFDR: methods/pleiofdr.md
       - Fine-mapping: methods/fine-mapping.md
       - Fine-mapping with SuSiE-RSS: methods/susie.md
+      - COJO and mtCOJO: methods/cojo.md
+      - Genomic SEM: methods/genomic-sem.md
       - Colocalisation: methods/colocalisation.md
       - MAGMA: methods/magma.md
       - Genes, pathways, tissues: methods/genes.md
+      - eQTL Catalogue and gene mapping: methods/qtl-and-gene-mapping.md
       - Database lookups: methods/lookups.md
       - Reports and write-up: methods/report.md
       - Validation: validation.md

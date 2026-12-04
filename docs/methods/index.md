@@ -14,15 +14,18 @@ diagnosis, or commercial services.
 |---|---|---|
 | 1 | [Loading, QC and liftover](sumstats.md) | Read a GWAS file in almost any format, standardise it, infer the build, QC it, and lift it to the other build. Every other step starts here. |
 | 2 | [Meta-analysis](meta-analysis.md) | Combine GWAS of the same trait from independent cohorts (inverse-variance fixed and random effects, or sample-size weighted Z). |
-| 3 | [LDSC heritability and genetic correlation](ldsc.md) | SNP heritability, genetic correlation between two traits, and the intercepts that separate polygenicity from confounding and flag sample overlap. |
+| 3 | [LDSC heritability and genetic correlation](ldsc.md) | SNP heritability, genetic correlation between two traits, and the intercepts that separate polygenicity from confounding and flag sample overlap; opt-in partitioned h2 over functional annotations (S-LDSC) and cell-type enrichment (LDSC-SEG), EUR only. |
 | 4 | [Clumping](clumping.md) | Reduce significant variants to one index variant per independent locus, with PLINK 2 and a 1000 Genomes panel (or by distance, approximately). |
 | 5 | [Mendelian randomisation](mendelian-randomisation.md) | Two-sample MR: does the exposure affect the outcome? IVW, Egger, median, mode, diagnostics, plots and a STROBE-MR checklist. |
 | 6 | [condFDR and conjFDR](pleiofdr.md) | Use a related trait to find more loci (condFDR) or find loci shared by two traits (conjFDR), with the pleioFDR Python port. |
 | 7 | [Fine-mapping](fine-mapping.md) | Which variants in one locus carry the signal? Wakefield ABF posteriors and a credible set, assuming one causal variant. |
 | 7b | [Fine-mapping with SuSiE-RSS](susie.md) | Several signals in one locus: PIPs and one credible set per signal, with LD from the 1000 Genomes panel; coloc-SuSiE for two traits. |
+| 7c | [Conditional analysis (COJO) and mtCOJO](cojo.md) | Independent signals at a locus with joint effects (GCTA-COJO); effects on one trait adjusted for another (mtCOJO). Both drive GCTA with the 1000 Genomes panel. |
+| 7d | [Genomic SEM](genomic-sem.md) | Multivariable LDSC of several traits (genetic covariance matrix and its sampling covariance) and structural equation models on it, such as a common genetic factor. GenomicSEM in GeNor's own private R (opt-in). |
 | 8 | [Colocalisation](colocalisation.md) | Do two signals in a region (two GWAS, or a GWAS and a QTL) share one causal variant? coloc ABF, H0 to H4. |
 | 9 | [MAGMA gene and gene-set analysis](magma.md) | Gene-level association, competitive gene sets and gene properties, with your own copy of MAGMA. |
 | 10 | [Genes, networks, pathways, tissues and cell types](genes.md) | Nearest gene per locus, names and functions, STRING network, g:Profiler enrichment, GTEx and Human Protein Atlas expression. |
+| 10b | [eQTL Catalogue and gene mapping](qtl-and-gene-mapping.md) | eQTL lookups and one gene's eQTL summary statistics as a trait for colocalisation (tabix over HTTPS); per locus, which genes the nearest-gene, coding-consequence, Open Targets L2G and eQTL evidence supports. |
 | 11 | [Database lookups](lookups.md) | Open Targets, Ensembl VEP and genes in a region, STRING and g:Profiler, one question at a time. |
 | 12 | [Reports and write-up](report.md) | Combine run directories into a Markdown and a self-contained HTML report with warnings, decisions and references. |
 
@@ -38,13 +41,18 @@ why, and which questions to put to you.
 | I have several cohorts of one trait. Can they be combined? | [Meta-analysis](meta-analysis.md) |
 | How heritable is the trait? | [LDSC](ldsc.md) |
 | Are two traits genetically correlated? Could the GWAS share participants? | [LDSC](ldsc.md) (`rg` and the cross-trait intercept) |
+| Which functional annotations or cell types carry the heritability? | [LDSC](ldsc.md#partitioned-heritability) (`partitioned`, `cts`) |
 | How many independent loci does the trait have? | [Clumping](clumping.md) |
 | Does the exposure have a causal effect on the outcome? | [Mendelian randomisation](mendelian-randomisation.md) |
 | Can a related trait help find more loci? Which loci do two traits share? | [condFDR and conjFDR](pleiofdr.md) |
 | Which variant in this locus is the likely causal one? | [Fine-mapping](fine-mapping.md) (one signal), [SuSiE-RSS](susie.md) (several) |
+| Are there several independent signals at this locus? | [COJO](cojo.md) |
+| What is the effect on trait A after adjusting for trait B? | [mtCOJO](cojo.md) |
+| Do several traits share a common genetic factor? | [Genomic SEM](genomic-sem.md) |
 | Is the GWAS signal here the same as the eQTL (or the second trait) signal? | [Colocalisation](colocalisation.md) |
 | Which genes, genome-wide, are associated? Which pathways or tissues are enriched? | [MAGMA](magma.md) |
 | What genes are at my loci, how do they interact, where are they expressed? | [Genes, networks, pathways, tissues](genes.md) |
+| Which gene does this locus act through? Is there an eQTL here? | [eQTL Catalogue and gene mapping](qtl-and-gene-mapping.md) |
 | What does Open Targets know about this variant, gene or disease? | [Database lookups](lookups.md) |
 | How do I write this up and what must I cite? | [Reports and write-up](report.md) |
 

@@ -46,7 +46,17 @@ METHODS: dict[str, tuple[list[str], list[str], str]] = {
     "meta": (["meta", "run"], ["traits"], "params: traits[list of trait dirs], scheme (ivw|samplesize), name, out"),
     "ldsc.h2": (["ldsc", "h2"], ["trait"], "params: trait, pop_prev, intercept, ref, w, out"),
     "ldsc.rg": (["ldsc", "rg"], ["trait1", "trait2"], "params: trait1, trait2, pop_prev1, pop_prev2, ref, w, out"),
+    "ldsc.partitioned": (["ldsc", "partitioned"], ["trait"], "params: trait, pop_prev, out (EUR; baselineLD v2.2)"),
+    "ldsc.cts": (["ldsc", "cts"], ["trait"], "params: trait, cts_ref (.ldcts file), out (EUR; baseline v1.2)"),
     "clump": (["clump", "run"], ["trait"], "params: trait, mode (plink|distance), preset (loci|mr), p1, r2, kb, panel, out"),
+    "cojo.run": (["cojo", "run"], ["trait"], "params: trait, p (5e-8), window_kb (10000), collinear (0.9), panel, "
+                 "region (chr:start-end), out"),
+    "cojo.mt": (["cojo", "mt"], [], "params: target (trait dir), covariate[list of trait dirs], gwas_thresh (5e-8), "
+                "clump_r2 (0.05), panel, out"),
+    "gsem.ldsc": (["gsem", "ldsc"], ["traits"], "params: traits[list of 2+ trait dirs, one ancestry: EUR or EAS], out; "
+                  "needs the r component (genor setup r)"),
+    "gsem.model": (["gsem", "model"], ["ldsc_run"], "params: ldsc_run (gsem.ldsc run dir), common_factor (bool) or "
+                   "model (lavaan syntax file naming the traits), estimation (DWLS|ML, default DWLS), out"),
     "mr": (["mr", "run"], [], "params: exposure, outcome, p_threshold, clump_mode (plink|distance), panel, "
            "clump_r2, clump_kb, instruments, exclude_mhc, overlap (none|partial|substantial|unknown), nboot, seed, out"),
     "pleio": (["pleio", "run"], ["trait1", "trait2"], "params: trait1, trait2, stat (condfdr|conjfdr), fdr, "
@@ -61,6 +71,10 @@ METHODS: dict[str, tuple[list[str], list[str], str]] = {
     "magma.sets": (["magma", "sets"], ["genes_raw"], "params: genes_raw, set_annot or covar, out"),
     "genes": (["genes", "run"], [], "params: loci (clump run dir) or gene[list of symbols] or genes_file, build, "
               "top, window_kb, required_score, sources (comma-separated), background (file), out"),
+    "genes.map": (["genes", "map"], [], "params: loci (clump run dir), finemap[list of finemap run dirs], "
+                  "qtl_dataset[list of eQTL Catalogue dataset IDs], build, top, window_kb, qtl_p (1e-5), out; queries online services"),
+    "qtl.fetch": (["qtl", "fetch"], [], "params: dataset (eQTL Catalogue ID), gene, region (chr:start-end, <= 1 Mb), "
+                  "build (of the region), ancestry (ask the user), out; writes a trait directory (GRCh38)"),
 }
 
 
@@ -133,8 +147,8 @@ def doctor() -> dict[str, Any]:
 @mcp.tool
 def setup(components: list[str] | None = None, confirmed_by_user: bool = False,
           wait_seconds: float = 40) -> dict[str, Any]:
-    """Choose what to install: ldsc, ldsc-eas, liftover, clump-eur, clump-eas, clump-afr, clump-amr,
-    clump-sas, genes, pleio, magma. No components:
+    """Choose what to install: ldsc, ldsc-eas, ldsc-afr, ldsc-amr, ldsc-sas, ldsc-partitioned, ldsc-cts, liftover, clump-eur, clump-eas, clump-afr, clump-amr,
+    clump-sas, cojo, genes, pleio, r (GeNor's private R with GenomicSEM, for gsem.*), magma. No components:
     every component with its licences, download and disk sizes; show these to the user and ask which
     they want. With components: the de-duplicated total for that choice. Installs only with
     confirmed_by_user=true, after the user has agreed to the licences and the size."""
@@ -203,7 +217,7 @@ def sumstats_load(file: str, trait: str, out: str | None = None, build: str | No
 @mcp.tool
 def run_analysis(method: str, params: dict[str, Any], wait_seconds: float = 40) -> dict[str, Any]:
     """Run an analysis as a background job. method is one of:
-    sumstats.load, sumstats.liftover, meta, ldsc.h2, ldsc.rg, clump, mr, pleio, finemap.abf, coloc.abf, finemap.susie, coloc.susie, magma.gene, magma.sets, genes.
+    sumstats.load, sumstats.liftover, meta, ldsc.h2, ldsc.rg, ldsc.partitioned, ldsc.cts, clump, cojo.run, cojo.mt, gsem.ldsc, gsem.model, mr, pleio, finemap.abf, coloc.abf, finemap.susie, coloc.susie, magma.gene, magma.sets, genes, genes.map, qtl.fetch.
     params use the CLI option names with underscores (see list_methods). Returns the result if done within
     wait_seconds, else a job_id to poll."""
     try:
@@ -255,15 +269,18 @@ def job_cancel(job_id: str) -> dict[str, Any]:
 
 
 @mcp.tool
-def plan(paths: list[str]) -> dict[str, Any]:
+def plan(paths: list[str], mode: str | None = None, want: list[str] | None = None,
+         skip: list[str] | None = None) -> dict[str, Any]:
     """Plan before running anything: for loaded trait directories (and optionally earlier run
     directories) what each analysis needs, what is blocked and the exact fix, MR exposure/outcome
-    options, and the questions to ask the user. Runs nothing and downloads nothing."""
+    options, and the questions to ask the user. Runs nothing and downloads nothing. The first question
+    is how to work: pass mode "guided" or "automatic" (never downloads or installs) once the user
+    answers, and want / skip (analysis names such as "ldsc.h2") to choose what runs."""
     from genor.commands import plan as p
 
     ws = workspace()
     try:
-        return p([Path(d) if Path(d).is_absolute() else ws / d for d in paths])
+        return p([Path(d) if Path(d).is_absolute() else ws / d for d in paths], mode, want, skip)
     except GenorError as e:
         return _err(e)
 
@@ -376,6 +393,45 @@ def lookup_genes_in_region(region: str, build: str = "GRCh37") -> dict[str, Any]
     try:
         c, a, b = parse_region(region)
         return {"status": "ok", "genes": s.genes_in_region(c, a, b, build)}
+    except GenorError as e:
+        return _err(e)
+
+
+@mcp.tool
+def lookup_qtl_datasets(study: str | None = None, tissue: str | None = None, method: str | None = None,
+                        refresh: bool = False) -> dict[str, Any]:
+    """eQTL Catalogue datasets readable by region (first 100): study, tissue or cell type, condition,
+    quantification method (ge = gene expression), sample size and file URL. Filters are text matches."""
+    from genor.lookup import qtl
+
+    try:
+        rows = qtl.datasets(study, tissue, method, refresh)
+        return {"status": "ok", "n_datasets": len(rows), "datasets": rows[:100]}
+    except GenorError as e:
+        return _err(e)
+
+
+@mcp.tool
+def lookup_qtl(dataset: str, region: str | None = None, variant: str | None = None, gene: str | None = None,
+               build: str | None = None, n: int = 25) -> dict[str, Any]:
+    """eQTL Catalogue associations in a region (chr:start-end, at most 1 Mb) or at one variant (rsID or chr:pos),
+    optionally for one gene. build (GRCh37|GRCh38) is that of the coordinates given: ask the user, never guess.
+    Returns the n smallest p, in GRCh38."""
+    from genor.lookup import qtl
+
+    try:
+        return {"status": "ok", **qtl.lookup(dataset, region, variant, gene, build, n)}
+    except GenorError as e:
+        return _err(e)
+
+
+@mcp.tool
+def lookup_gtex_eqtl(gene: str, dataset: str = "gtex_v10", tissue: str | None = None) -> dict[str, Any]:
+    """GTEx Portal: significant single-tissue eQTLs of a gene (symbol or Ensembl ID), GRCh38; dataset gtex_v10 or gtex_v8."""
+    from genor.lookup import services as s
+
+    try:
+        return {"status": "ok", **s.gtex_eqtls(gene, dataset, tissue)}
     except GenorError as e:
         return _err(e)
 

@@ -27,7 +27,18 @@ EVERY_RUN = "Every run also adds to Methods, Caveats (its warnings) and Referenc
 REPORT = {
     "ldsc.h2": "A Findings sentence and a Results block under 'Heritability'",
     "ldsc.rg": "A Findings sentence and a Results block under 'Genetic correlation' (with the cross-trait intercept)",
+    "ldsc.partitioned": "A Findings sentence and a Results block under 'Partitioned heritability' (categories by "
+                        "enrichment p, with coefficient z)",
+    "ldsc.cts": "A Findings sentence and a Results block under 'Cell-type enrichment (LDSC-SEG)' (cell types by p)",
     "clump": "A Findings sentence and a Results block under 'Loci' (index variants)",
+    "cojo": "A Findings sentence and a Results block under 'Loci' ('Conditional analysis (COJO)': independent "
+            "signals with joint effects)",
+    "mtcojo": "A Findings sentence and a Results block under 'Adjusted effects (mtCOJO)' (covariate effects and "
+              "counts; the adjusted table is a new trait)",
+    "gsem.ldsc": "A Findings sentence and a Results block under 'Genomic SEM' (genetic correlation matrix with SEs, h2 "
+                 "per trait)",
+    "gsem.model": "A Findings sentence and a Results block under 'Genomic SEM' (parameter table with standardised "
+                  "estimates, fit statistics)",
     "mr": "A Findings sentence and a Results block under 'Mendelian randomisation' (estimates, sensitivity "
           "analyses, scatter, forest, funnel, leave-one-out, STROBE-MR checklist)",
     "pleio": "A Findings sentence and a Results block under 'Pleiotropy (condFDR/conjFDR)'",
@@ -39,6 +50,9 @@ REPORT = {
                    "with PP.H0 to PP.H4)",
     "genes": "A Findings sentence, a Results block under 'Genes, network and pathways', and the Genes, Network, "
              "Pathways and Tissues & cells tabs",
+    "genes.map": "A Findings sentence and a Results block under 'Genes, network and pathways' (a gene mapping table: "
+                 "the evidence types behind each gene of each locus)",
+    "qtl.fetch": "A Methods step and a Results block under 'Other analyses'; the result is a new trait (GRCh38) for coloc",
     "magma": "A Findings sentence and a Results block under 'Gene analysis (MAGMA)'",
     "meta": "A Findings sentence and a Results block under 'Traits and QC'; the result is a new trait",
     "liftover": "A Results block under 'Traits and QC' and a Methods step (the lifted trait replaces the original as input)",
@@ -47,17 +61,32 @@ REPORT = {
 QUESTION_SETS = {
     "are these traits genetically related": ["ldsc.h2 (each trait)", "ldsc.rg (each pair)"],
     "does A affect B": ["ldsc.rg (cross-trait intercept: evidence on sample overlap)", "mr (the chosen direction)"],
+    "are there several independent signals at a locus": ["clump (each trait)", "cojo (each clumped trait)"],
+    "what is the effect on A after adjusting for B": ["ldsc.h2 (each trait)", "mtcojo (target A, covariate B)"],
+    "which functional annotations or cell types are enriched": [
+        "ldsc.partitioned (each trait)", "ldsc.cts (each trait, with a cell-type LD score set the user supplies)"],
+    "do three or more traits share a common genetic factor": [
+        "gsem.ldsc (all the traits, one ancestry)", "gsem.model (common factor, or a model the user writes)"],
     "which genes or pathways are involved": ["clump (each trait)", "genes (each clumped trait)"],
+    "which gene does a locus act through": [
+        "clump (each trait)", "finemap.susie or finemap.abf (each locus)", "genes.map (the clump run, with the fine-mapping "
+        "runs and eQTL datasets the user picks)", "qtl.fetch (the eQTL dataset and gene of interest)",
+        "coloc.abf or coloc.susie (the GWAS trait and the fetched eQTL trait)"],
     "which variant in a locus is causal, and is it shared with another trait": [
         "finemap.abf or finemap.susie (the locus)", "coloc.abf or coloc.susie (the locus, both traits)"],
 }
+ANALYSES = ("qc", "liftover", "ldsc.h2", "ldsc.rg", "ldsc.partitioned", "ldsc.cts", "clump", "cojo", "mtcojo", "gsem.ldsc", "gsem.model", "mr", "pleio.condfdr", "pleio.conjfdr", "finemap.abf",
+            "coloc.abf", "finemap.susie", "coloc.susie", "genes", "genes.map", "qtl.fetch", "magma.gene", "meta")
+MODES = ("guided", "automatic")
+STANDARD = ("liftover", "ldsc.h2", "ldsc.rg", "clump", "mr", "genes")  # what automatic mode may run, in order
 
 
 # ------------------------------------------------------------------ helpers
 
 
-def _setup_cost(component: str) -> dict[str, Any]:
-    p = bundles.plan([component])
+def _setup_cost(*components: str) -> dict[str, Any]:
+    component = " ".join(components)
+    p = bundles.plan(list(components))
     out = {"component": component, "download": p["total_download"], "disk": p["total_disk"],
            "install": f"genor setup {component} --yes   (after the user agrees to the licences and size)"}
     if p["manual_steps"]:
@@ -91,6 +120,21 @@ def _ldsc_block(t: dict[str, Any]) -> tuple[str | None, dict[str, Any] | None]:
     return None, None
 
 
+def _sldsc_block(t: dict[str, Any], component: str) -> tuple[str | None, dict[str, Any] | None]:
+    """The checks of commands.ldsc_partitioned / ldsc_cts: EUR only, N, and the component's refdata."""
+    from genor.methods.ldsc import require_eur
+
+    if why := _blocked(lambda: require_eur(t["ancestry"], "S-LDSC")):
+        return why, None
+    if not t["n"]:
+        return f"{t['name']} has no sample size; LDSC needs N. Reload with --n (or --n-cases/--n-controls).", None
+    if not all(map(refdata.is_installed, bundles.COMPONENTS[component]["refdata"])):
+        cost = _setup_cost(component)
+        return (f"The {component} reference data are not installed ({cost['download']} download, {cost['disk']} on "
+                f"disk). Ask the user, then: {cost['install'].split('   ')[0]}"), cost
+    return None, None
+
+
 def _clump_block(t: dict[str, Any]) -> tuple[str | None, dict[str, Any] | None, bool]:
     """Why PLINK clumping (the default for loci and MR instruments) cannot run for this trait, its setup
     cost, and whether distance pruning is a reasonable fallback to offer."""
@@ -118,6 +162,34 @@ def _clump_block(t: dict[str, Any]) -> tuple[str | None, dict[str, Any] | None, 
     return None, None, False
 
 
+def _cojo_block(t: dict[str, Any]) -> tuple[str | None, dict[str, Any] | None]:
+    """Why GCTA (cojo, mtcojo) cannot run for this trait: the 1000G panel for its ancestry, GCTA itself, and the
+    columns commands.cojo needs. The panel component also installs PLINK 2, which GCTA does not use."""
+    from genor.methods.clump import COMPONENTS, panel_for
+    from genor.sumstats.load import TraitMeta
+
+    meta = TraitMeta(trait=t["name"], ancestry=t["ancestry"], build=t["build"])
+    if why := _blocked(lambda: panel_for(meta, None)):
+        return why, None
+    panel = panel_for(meta, None)
+    if t["build"] != (pbuild := refdata.entry(panel)["build"]):
+        return (f"The LD panel is {pbuild} but {t['name']} is on {t['build'] or 'an unknown build'}. "
+                f"Lift it over first: genor sumstats liftover {t['dir']} --to {pbuild}"), None
+    for ok, msg in ((t["has_positions"], "chromosome/position columns"), (t["has_rsids"], "rsIDs (GCTA matches the "
+                    "panel by rsID)"), (t["has_beta_se"], "beta and standard error"),
+                    (t["has_allele_frequency"], "effect allele frequencies (GeNor never invents them)"),
+                    (t["n"] or t["has_variant_n"], "a sample size (reload with --n)")):
+        if not ok:
+            return f"{t['name']} has no {msg}; GCTA needs them.", None
+    comps = [c for c, ok in (("cojo", backends.find("gcta")), (COMPONENTS[t["ancestry"]], refdata.is_installed(panel)))
+             if not ok]
+    if comps:
+        cost = _setup_cost(*comps)
+        return (f"GCTA and the 1000 Genomes {t['ancestry']} panel are needed ({cost['download']} download, "
+                f"{cost['disk']} on disk). Ask the user, then: {cost['install'].split('   ')[0]}"), cost
+    return None, None
+
+
 def _susie_block(t: dict[str, Any]) -> tuple[str | None, dict[str, Any] | None]:
     """Why SuSiE-RSS (finemap.susie, coloc.susie) cannot run for this trait: PLINK 2, the panel for its ancestry,
     positions, and a known N (the same checks as the commands; the panel check is the clumping one)."""
@@ -126,6 +198,31 @@ def _susie_block(t: dict[str, Any]) -> tuple[str | None, dict[str, Any] | None]:
         return why, cost
     if not (t["n"] or t["has_variant_n"]):  # commands._susie_n: per-variant n column first, then the trait N
         return f"{t['name']} has no sample size; SuSiE-RSS needs N. Reload with --n (or --n-cases/--n-controls).", None
+    return None, None
+
+
+def _gsem_block(traits: list[dict[str, Any]]) -> tuple[str | None, dict[str, Any] | None]:
+    """The checks of commands.gsem_ldsc: one ancestry with per-chromosome LD scores (EUR, EAS), N, LD scores and
+    the private R installed."""
+    from genor.methods.cojo import mtcojo_refs
+    from genor.methods.ldsc import REFS
+
+    a = traits[0]
+    if len({t["ancestry"] for t in traits}) > 1:
+        return "The traits must share one ancestry: " + ", ".join(f"{t['name']} {t['ancestry']}" for t in traits), None
+    if len({t["build"] for t in traits}) > 1:
+        return "The traits must share one build (see liftover).", None
+    if why := _blocked(lambda: mtcojo_refs(a["ancestry"], "Genomic SEM")):
+        return why, None
+    if no_n := [t["name"] for t in traits if not t["n"]]:
+        return f"{', '.join(no_n)} has no sample size; LDSC needs N. Reload with --n (or --n-cases/--n-controls).", None
+    ref, wref, comp = REFS[a["ancestry"]]
+    comps = [c for c, ok in ((comp, refdata.is_installed(ref) and refdata.is_installed(wref)),
+                             ("r", backends.find("r"))) if not ok]
+    if comps:
+        cost = _setup_cost(*comps)
+        return (f"Needs {' and '.join(comps)} ({cost['download']} download, {cost['disk']} on disk). Ask the user, "
+                f"then: {cost['install'].split('   ')[0]}"), cost
     return None, None
 
 
@@ -223,7 +320,35 @@ def _done(runs: list[dict[str, Any]], command: str, *trait_dirs: str) -> str | N
 # ------------------------------------------------------------------ the plan
 
 
-def plan(paths: list[Path]) -> dict[str, Any]:
+def _check_choice(mode: str | None, want: list[str], skip: list[str]) -> None:
+    if mode not in (None, *MODES):
+        raise GenorError(f"Unknown mode {mode!r}.", code="plan_bad_mode", hint=f"Use one of: {', '.join(MODES)}.")
+    for opt, names in (("--want", want), ("--skip", skip)):
+        if bad := [n for n in names if n not in ANALYSES]:
+            raise GenorError(f"Unknown analysis in {opt}: {', '.join(bad)}.", code="plan_unknown_analysis",
+                             hint=f"Valid names: {', '.join(ANALYSES)}.")
+
+
+def _selected(e: dict[str, Any], traits: list[dict[str, Any]], mode: str | None, want: list[str],
+              skip: list[str]) -> bool:
+    name = e["analysis"]
+    if name in skip:
+        return False
+    if want:
+        return name in want
+    if mode == "guided" or e["done"]:
+        return False
+    if mode == "automatic":  # runs now with what is installed, and no fact left for the user to supply
+        return name in STANDARD and e["available"] and not any(
+            m["fact"] != "genome_wide_significant_variants" for t in traits if t["name"] in e["traits"]
+            for m in t["missing"])
+    return name in STANDARD and (e["available"] or bool(e["cost"]["downloads"]) or name == "genes")
+
+
+def plan(paths: list[Path], mode: str | None = None, want: list[str] | None = None,
+         skip: list[str] | None = None) -> dict[str, Any]:
+    want, skip = list(want or []), list(skip or [])
+    _check_choice(mode, want, skip)
     trait_dirs, run_dirs = [], []
     for p in map(Path, paths):
         if (p / "sumstats.parquet").exists():
@@ -283,6 +408,19 @@ def plan(paths: list[Path]) -> dict[str, Any]:
         add(_entry("ldsc.rg", [a["name"], b["name"]],
                    f"genor ldsc rg {a['dir']} {b['dir']} --out {base}/rg_{Path(a['dir']).name}_{Path(b['dir']).name}",
                    why_not=why, cost=cost), "ldsc.rg", a["dir"], b["dir"])
+    for t in traits:
+        why, cost = _sldsc_block(t, "ldsc-partitioned")
+        dec = [f"Population prevalence of {t['name']} for liability-scale total h2 (--pop-prev)."] \
+            if t["trait_type"] == "binary" else []
+        add(_entry("ldsc.partitioned", [t["name"]], f"genor ldsc partitioned {t['dir']} --out "
+                   f"{base}/partitioned_{Path(t['dir']).name}", why_not=why, cost=cost, decisions=dec,
+                   extra={"note": "Opt-in: reads ~10M SNPs x 97 annotations (a few minutes, a few GB of RAM)."}),
+            "ldsc.partitioned", t["dir"])
+        why, cost = _sldsc_block(t, "ldsc-cts")
+        add(_entry("ldsc.cts", [t["name"]], f"genor ldsc cts {t['dir']} --cts-ref <file.ldcts> --out "
+                   f"{base}/cts_{Path(t['dir']).name}", why_not=why, cost=cost,
+                   decisions=["Which cell-type LD score set (.ldcts): the user supplies it; genor sumstats sources ldsc-seg "
+                              "says where to get them."]), "ldsc.cts", t["dir"])
     clump_why = {t["name"]: _clump_block(t) for t in traits}
     for t in traits:
         why, cost, distance_ok = clump_why[t["name"]]
@@ -296,6 +434,53 @@ def plan(paths: list[Path]) -> dict[str, Any]:
                              "caveat": "Distance pruning ignores LD (approximate; serious warning). Only if the "
                                        "user agrees."}
         add(e, "clump", t["dir"])
+    for t in traits:
+        why, cost = _cojo_block(t)
+        if not why and t["n_genome_wide_sig"] == 0:
+            why = f"{t['name']} has no variant with p < 5e-8, so there is no signal to select from."
+        add(_entry("cojo", [t["name"]], f"genor cojo run {t['dir']} --region <locus from clumping> "
+                   f"--out {base}/cojo_{Path(t['dir']).name}", why_not=why, cost=cost,
+                   decisions=["Which loci (asked after clumping), or all chromosomes with a hit.",
+                              "That the 1000G panel is a small LD reference (cojo_small_reference, serious): "
+                              "joint effects are approximate."]), "cojo", t["dir"])
+    from genor.methods.cojo import mtcojo_refs
+    from genor.methods.ldsc import REFS
+
+    for x, y in permutations(traits, 2):
+        why, cost = _cojo_block(x)
+        why = why or _cojo_block(y)[0]
+        if not why and (x["ancestry"], x["build"]) != (y["ancestry"], y["build"]):
+            why = f"{x['name']} and {y['name']} must share ancestry and build."
+        if not why:
+            why = _blocked(lambda x=x: mtcojo_refs(x["ancestry"]))  # EUR and EAS only
+        if not why:
+            ref, wref, comp = REFS[x["ancestry"]]
+            if not (refdata.is_installed(ref) and refdata.is_installed(wref)):
+                cost = _setup_cost(comp)
+                why = (f"LD scores for {x['ancestry']} are not installed ({cost['download']} download). "
+                       f"Ask the user, then: {cost['install'].split('   ')[0]}")
+        dec = ["Which trait is adjusted (target) and which is the covariate: the user decides."]
+        dec += [f"Sample and population prevalence of {t['name']} (recorded at load; never defaulted)."
+                for t in (x, y) if t["trait_type"] == "binary"]
+        add(_entry("mtcojo", [x["name"], y["name"]], f"genor cojo mt --target {x['dir']} --covariate {y['dir']} "
+                   f"--out {base}/mtcojo_{Path(x['dir']).name}_{Path(y['dir']).name}", why_not=why, cost=cost,
+                   decisions=dec), "mtcojo", x["dir"], y["dir"])
+    if len(traits) >= 2:
+        why, cost = _gsem_block(traits)
+        dirs = " ".join(t["dir"] for t in traits)
+        names = [t["name"] for t in traits]
+        dec = ["Which traits to model together (Genomic SEM is for three or more related traits of one ancestry)."]
+        dec += [f"Sample and population prevalence of {t['name']} (recorded at load; never defaulted)."
+                for t in traits if t["trait_type"] == "binary"]
+        note = {"note": "Opt-in: runs GenomicSEM in GeNor's private R (genor setup r, about 1 GB on disk)."}
+        add(_entry("gsem.ldsc", names, f"genor gsem ldsc {dirs} --out {base}/gsem_ldsc", why_not=why, cost=cost,
+                   decisions=dec, extra=note), "gsem.ldsc", *(t["dir"] for t in traits))
+        why_m = why or (None if len(traits) >= 3 else "A common factor needs three or more traits; with two, write a "
+                        "constrained model (--model).")
+        add(_entry("gsem.model", names, f"genor gsem model {base}/gsem_ldsc --common-factor --out {base}/gsem_model",
+                   why_not=why_m, cost=cost, decisions=[
+                       "The model: one common factor, or a model the user specifies in lavaan syntax (--model FILE).",
+                       "Estimation: DWLS (default, GenomicSEM's recommendation) or ML."], extra=note), "gsem.model")
     for x, y in permutations(traits, 2):
         why = None
         if not (x["has_beta_se"] and y["has_beta_se"]):
@@ -395,6 +580,24 @@ def plan(paths: list[Path]) -> dict[str, Any]:
                           "optional_download": gcost if gcost["download"] != "0 B" else None,
                           "needs": "a clump run of this trait"}),
             "genes", t["dir"])
+        add(_entry("genes.map", [t["name"]], f"genor genes map --loci {clump_ok['done'] or base / ('clump_' + Path(t['dir']).name)}"
+                   f" [--finemap <finemap run>] [--qtl-dataset <id>] --out {base}/genemap_{Path(t['dir']).name}",
+                   why_not=why,
+                   decisions=["Which fine-mapping runs to use (their credible sets replace the index variant).",
+                              "Which eQTL Catalogue datasets (tissues or cell types relevant to the trait; genor lookup "
+                              "qtl-datasets). An eQTL at a candidate variant is not colocalisation."],
+                   extra={"online": "Queries Ensembl, Open Targets and, with --qtl-dataset, the eQTL Catalogue over the "
+                                    "internet; a few requests per candidate variant.",
+                          "needs": "a clump run of this trait"}),
+            "genes.map", t["dir"])
+        add(_entry("qtl.fetch", [t["name"]], f"genor qtl fetch --dataset <id> --gene <gene> --region <locus window, "
+                   f"<= 1 Mb> --build <of the region> --ancestry <of the dataset> --out {base}/qtl_<gene>", why_not=why,
+                   decisions=["Which eQTL dataset (tissue or cell type) and which gene.",
+                              "The ancestry of the dataset's samples: the eQTL Catalogue table does not state it.",
+                              f"The result is GRCh38; {t['name']} is {t['build'] or 'of unknown build'}, so lift one trait "
+                              "with genor sumstats liftover before genor coloc."],
+                   extra={"online": "Reads the region of one file over HTTPS from the EBI FTP server."}),
+            "qtl.fetch", t["dir"])
     magma = backends.find("magma")
     for t in traits:
         add(_entry("magma.gene", [t["name"]],
@@ -414,15 +617,21 @@ def plan(paths: list[Path]) -> dict[str, Any]:
                    + f" --name <trait name> --out {base}/meta", why_not=why,
                    decisions=["Are these cohorts of the same phenotype, without overlapping samples?"]), "meta")
 
+    for e in analyses:
+        e["selected"] = _selected(e, traits, mode, want, skip)
+    on_request = [{"analysis": e["analysis"], "traits": e["traits"], "needs": e["why_not"]} for e in analyses
+                  if mode == "automatic" and not want and not e["available"] and not e["done"]
+                  and e["analysis"] not in skip and (e["cost"]["downloads"] or e["analysis"] == "magma.gene")]
     mr = _mr_block(traits, runs)
     out = {"status": "ok", "command": "plan",
            "summary": {"n_traits": len(traits), "n_runs_given": len(runs),
                        "n_available": sum(e["available"] for e in analyses),
                        "n_blocked": sum(not e["available"] for e in analyses)},
-           "traits": traits, "analyses": analyses, "report_note": EVERY_RUN, "mr": mr,
+           "traits": traits, "analyses": analyses, "available_on_request": on_request,
+           "mode": mode, "want": want, "skip": skip, "report_note": EVERY_RUN, "mr": mr,
            "recommended_sets": QUESTION_SETS,
-           "ask_user": _questions(traits, analyses, mr, runs),
-           "next_steps": _next_steps(traits, analyses, base),
+           "ask_user": _questions(traits, analyses, mr, runs, mode, want),
+           "next_steps": _next_steps(traits, analyses, base, mode, want),
            "policy": "Nothing has been run or downloaded. Agree the plan with the user before running anything; "
                      "run only analyses the user chose."}
     if any(t["simulated_example"] for t in traits):
@@ -484,8 +693,14 @@ def _mr_block(traits: list[dict[str, Any]], runs: list[dict[str, Any]]) -> dict[
     return {"pairs": pairs} if pairs else {"pairs": [], "note": "MR needs two traits."}
 
 
-def _questions(traits, analyses, mr, runs) -> list[dict[str, Any]]:
+def _questions(traits, analyses, mr, runs, mode, want) -> list[dict[str, Any]]:
     qs: list[dict[str, Any]] = []
+    if mode is None:
+        qs.append({"question": "How do you want to work: guided or automatic?", "options": list(MODES),
+                   "why": "guided: GeNor asks what you want to learn and what to leave out, then proposes only "
+                          "those analyses. automatic: the standard analyses that can run now with what is "
+                          "installed; it still stops for facts only you have (ancestry, sample size, prevalence, "
+                          "sample overlap, MR direction) and before any download."})
     for t in traits:
         for m in t["missing"]:
             if m["fact"] == "genome_wide_significant_variants":
@@ -517,11 +732,12 @@ def _questions(traits, analyses, mr, runs) -> list[dict[str, Any]]:
             qs.append({"question": f"Are {' and '.join(e['traits'])} the same phenotype from different cohorts, "
                                    "to be meta-analysed?", "options": ["yes, no shared participants", "no"],
                        "why": "The names look alike; GeNor cannot tell whether the files measure the same trait."})
-    qs.append({"question": "What do you want to learn from these traits?", "options": list(QUESTION_SETS),
-               "why": "Each question has a minimal set of analyses (recommended_sets); run only what answers it."})
-    qs.append({"question": "Which analyses should I run? (Some need a download first; its size is shown.)", "options": avail,
-               "why": "Blocked analyses (available: false) need the fix in why_not first; downloads and tools "
-                      "need the user's agreement."})
+    if mode != "automatic":
+        qs.append({"question": "What do you want to learn from these traits?", "options": list(QUESTION_SETS),
+                   "why": "Each question has a minimal set of analyses (recommended_sets); run only what answers it."})
+        qs.append({"question": "Which analyses should I run? (Some need a download first; its size is shown.)",
+                   "options": avail, "why": "Blocked analyses (available: false) need the fix in why_not first; "
+                                            "downloads and tools need the user's agreement."})
     for p in mr["pairs"]:
         opts = [s["option"] for s in p["suggestions"] if not s["option"].startswith(("not advisable", "caution"))]
         if opts:
@@ -554,15 +770,23 @@ def _questions(traits, analyses, mr, runs) -> list[dict[str, Any]]:
     qs.append({"question": "Include gene-level follow-up (genes, network, pathways, tissues) in the report?",
                "options": ["yes", "no"],
                "why": "Nearest-gene mapping is a hypothesis, not the causal gene; it queries online services."})
+    if mode == "guided":
+        qs.append({"question": "Is there anything you want to leave out?",
+                   "options": list(dict.fromkeys(e["analysis"] for e in analyses
+                                                 if (e["available"] or e["cost"]["downloads"]) and not e["done"])),
+                   "why": "Pass what they name as --skip on the next genor plan; the plan then proposes the rest only "
+                          "if it answers their question."})
     return qs
 
 
-def _next_steps(traits, analyses, base: Path) -> list[str]:
-    order = ("liftover", "ldsc.h2", "ldsc.rg", "clump", "mr", "genes")
-    todo = [e for name in order for e in analyses if e["analysis"] == name and not e["done"]
-            and (e["available"] or e["cost"]["downloads"] or name == "genes")]
+def _next_steps(traits, analyses, base: Path, mode=None, want=()) -> list[str]:
+    sel = [e for e in analyses if e["selected"]]
+    todo = sorted(sel, key=lambda e: STANDARD.index(e["analysis"]) if e["analysis"] in STANDARD else len(STANDARD))
     comps = list(dict.fromkeys(e["cost"]["downloads"][0]["component"] for e in todo if e["cost"]["downloads"]))
     steps = []
+    if mode == "guided" and not want:
+        steps.append("Nothing is selected yet. Ask the goal questions in ask_user, then rerun genor plan with "
+                     "--mode guided --want <analysis> (repeatable) for what answers them.")
     if comps:
         p = bundles.plan(comps)
         steps.append(f"Ask the user, then: genor setup {' '.join(comps)} --yes   ({p['total_download']} download, "

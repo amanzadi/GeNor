@@ -1,12 +1,12 @@
 # Using QTL data with genor coloc abf
 
-GeNor does not download QTL data or call eQTL APIs. The user downloads a QTL summary statistics
-file and GeNor loads it like any GWAS. Sources listed by `genor sumstats sources`:
+eQTL Catalogue data can be read by region with GeNor (`genor qtl fetch`, below). Any other QTL
+summary statistics file the user downloads is loaded like a GWAS. Sources listed by `genor sumstats sources`:
 
 | Key | Source | Build | Notes |
 |---|---|---|---|
 | `gtex` | GTEx portal (eQTL/sQTL), 49 tissues | GRCh38 | Significant pairs are open; full (all-pairs) statistics via GTEx/AnVIL buckets. Coloc needs all pairs, not significant pairs only. |
-| `eqtl-catalogue` | eQTL Catalogue (uniformly processed eQTL/sQTL/... datasets) | GRCh38 | Open FTP, tabix-indexed per dataset. The old REST API is retired. |
+| `eqtl-catalogue` | eQTL Catalogue (uniformly processed eQTL/sQTL/... datasets) | GRCh38 | Open FTP, tabix-indexed per dataset (release 7, GTEx v8). The old REST API is retired. Read by region with `genor lookup qtl` and `genor qtl fetch`. Release 8 (GTEx v10) is parquet only. |
 | `eqtlgen` | eQTLGen (blood cis/trans-eQTL, N ~ 31k) | GRCh37 | Open; some releases report Z-scores and N rather than beta/SE. |
 
 Show details with `genor sumstats sources <key>`.
@@ -14,7 +14,26 @@ Show details with `genor sumstats sources <key>`.
 Open Targets also hosts precomputed GWAS-QTL colocalisations; see "Precomputed colocalisation"
 below.
 
-## Preparing one molecular trait
+## From the eQTL Catalogue: `genor qtl fetch`
+
+```bash
+genor lookup qtl-datasets --study GTEx --tissue adipose --method ge --json      # dataset IDs, sample sizes
+genor lookup qtl --dataset QTD000116 --variant rs1421085 --gene FTO --json     # asks for --build with chr:pos
+genor qtl fetch --dataset QTD000116 --gene FTO --region 16:53700000-53900000 --build GRCh37 \
+  --ancestry EUR --out runs/eqtl_FTO_adipose --json
+genor sumstats liftover runs/bmi --to GRCh38 --out runs/bmi38                      # same build for coloc
+genor coloc abf runs/bmi38 runs/eqtl_FTO_adipose --region 16:53700000-53900000 --out runs/coloc_FTO --json
+```
+
+MCP: `lookup_qtl_datasets`, `lookup_qtl`, `run_analysis("qtl.fetch", {...})`. The result is a trait of GRCh38,
+quantitative, `n` = `an / 2` of the file, effect allele = the file's alt allele, frequency `ac / an`, ancestry as
+you stated. Regions are at most 1 Mb. The `region` is the GWAS locus in the build you name (GRCh37 is lifted
+to GRCh38 and needs `genor setup liftover`); the coloc `--region` is in the build of the traits you pass.
+Only gene-level datasets (`--method ge`) work; exon, transcript and splicing datasets have several molecular
+traits per gene. Tell the user which dataset, gene and region you used and how many datasets and genes you
+tested. An eQTL near a GWAS hit is not colocalisation: only `genor coloc` tests that.
+
+## Preparing one molecular trait by hand
 
 coloc compares two association signals. A QTL file holds thousands of molecular traits (genes,
 transcripts, splice junctions). Extract **one** molecular trait for the region before loading:
@@ -86,4 +105,4 @@ GeNor's coloc ABF cannot. For your own locus with several signals, `genor coloc 
 - SMR/HEIDI (summary-data MR with QTLs; on hold): `genor backend install smr` downloads the binary, but no
   GeNor command runs it.
 - TWAS / PrediXcan / FUSION.
-- Direct eQTL Catalogue or GTEx API queries.
+- GTEx v10 summary statistics by region (only the significant-eQTL lookup `genor lookup gtex-eqtl`).

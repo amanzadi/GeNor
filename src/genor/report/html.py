@@ -35,7 +35,14 @@ DESCRIBE = {
     "meta": "Meta-analysis of several GWAS of one trait.",
     "ldsc.h2": "SNP heritability by LD score regression.",
     "ldsc.rg": "Genetic correlation between two traits by cross-trait LD score regression.",
+    "ldsc.partitioned": "Heritability partitioned over functional annotations by stratified LD score regression (baselineLD v2.2).",
+    "ldsc.cts": "Heritability enrichment in cell-type or tissue annotations (LDSC-SEG).",
     "clump": "Group associated variants into independent loci.",
+    "cojo": "Stepwise selection of independent signals with joint effects (GCTA-COJO, reference-panel LD).",
+    "mtcojo": "Effects on a target trait adjusted for covariate traits (mtCOJO, GCTA).",
+    "gsem.ldsc": "Multivariable LD score regression of several traits (Genomic SEM): genetic covariance matrix S and "
+                 "its sampling covariance V.",
+    "gsem.model": "A structural equation model fitted to the genetic covariance matrix (Genomic SEM, lavaan).",
     "mr": "Two-sample Mendelian randomisation with sensitivity analyses.",
     "pleio.condfdr": "Conditional false discovery rate (pleioFDR).",
     "pleio.conjfdr": "Conjunctional false discovery rate (pleioFDR).",
@@ -47,6 +54,8 @@ DESCRIBE = {
     "magma.sets": "Gene-set or gene-property analysis with MAGMA.",
     "genes": "Genes at the loci (nearest protein-coding gene, Ensembl), their STRING interaction network, "
              "g:Profiler enrichment and GTEx tissue expression.",
+    "genes.map": "Evidence types behind each gene of each locus: nearest gene, coding consequence, Open Targets L2G, eQTLs.",
+    "qtl.fetch": "One gene's eQTL summary statistics in a region (eQTL Catalogue, GRCh38), loaded as a trait for colocalisation.",
 }
 
 e = html.escape
@@ -247,7 +256,13 @@ SECTIONS = [
      "genor sumstats load <file> --trait <name> --out <dir>"),
     ("h2", "Heritability", ("ldsc.h2",), "genor ldsc h2 <trait dir> --out <dir>"),
     ("rg", "Genetic correlation", ("ldsc.rg",), "genor ldsc rg <trait dir> <trait dir> --out <dir>"),
+    ("partitioned", "Partitioned heritability", ("ldsc.partitioned",), "genor ldsc partitioned <trait dir> --out <dir>"),
+    ("cts", "Cell-type enrichment (LDSC-SEG)", ("ldsc.cts",), "genor ldsc cts <trait dir> --cts-ref <file.ldcts> --out <dir>"),
+    ("gsem", "Genomic SEM", ("gsem.ldsc", "gsem.model"), "genor gsem ldsc <trait dir> <trait dir> <trait dir> --out <dir>"),
     ("loci", "Loci", ("clump",), "genor clump run <trait dir> --out <dir>"),
+    ("cojo", "Conditional analysis (COJO)", ("cojo",), "genor cojo run <trait dir> --out <dir>"),
+    ("mtcojo", "Adjusted effects (mtCOJO)", ("mtcojo",),
+     "genor cojo mt --target <trait dir> --covariate <trait dir> --out <dir>"),
     ("mr", "Mendelian randomisation", ("mr",), "genor mr run --exposure <dir> --outcome <dir> --out <dir>"),
     ("pleio", "Pleiotropy (condFDR/conjFDR)", ("pleio.condfdr", "pleio.conjfdr"),
      "genor pleio run <trait dir> <trait dir> --stat condfdr --out <dir>"),
@@ -256,7 +271,7 @@ SECTIONS = [
      "genor coloc abf <trait dir> <trait dir> --lead <variant> --out <dir>"),
     ("magma", "Gene analysis (MAGMA)", ("magma.gene", "magma.sets"),
      "genor magma gene <trait dir> --gene-loc <file> --ref-bfile <prefix> --out <dir>"),
-    ("genes", "Genes, network and pathways", ("genes",), "genor genes run --loci <clump dir> --out <dir>"),
+    ("genes", "Genes, network and pathways", ("genes", "genes.map"), "genor genes run --loci <clump dir> --out <dir>"),
 ]
 SECTION_OF = {c: s[0] for s in SECTIONS for c in s[2]}
 # A section can be present through one command while another command of it is not: id -> (command, label, how to add it)
@@ -371,6 +386,17 @@ def _finding(m: dict[str, Any]) -> str:
     if c == "ldsc.rg":
         return (f"Genetic correlation between {s['trait1']} and {s['trait2']} is {s['rg']:.2f} "
                 f"(SE {s['rg_se']:.2f}, {_p(s.get('p'))}).")
+    if c == "ldsc.partitioned":
+        top = (s.get("top") or [{}])[0]
+        return (f"Partitioned heritability of {s['trait']} over {s['n_categories']} baselineLD v2.2 categories: "
+                f"total h² {_se(s['h2_observed'], s.get('h2_observed_se'))}" + (
+                    f"; smallest enrichment p for {top['Category']} ({top['Enrichment']:.2f}-fold, "
+                    f"{_p(top['Enrichment_p'])}; coefficient z {top['Coefficient_z-score']:.1f})." if top else "."))
+    if c == "ldsc.cts":
+        top = (s.get("top") or [{}])[0]
+        return (f"Cell-type enrichment of {s['trait']} (LDSC-SEG): {s['n_tested']} tested" + (
+            f"; smallest p for {top['Name']} ({_p(top['Coefficient_P_value'])}; Bonferroni threshold "
+            f"{_g(s['bonferroni_p'])})." if top else "."))
     if c == "clump":
         how = (f"distance pruning, {s['kb']:,} kb window" if s.get("mode") == "distance"
                else f"LD clumping, r² < {_g(s['r2'])} within {s['kb']:,} kb")
@@ -419,6 +445,25 @@ def _finding(m: dict[str, Any]) -> str:
                     f"{s.get('top_shared_variant')}).")
         lead = ("Weak support for a shared causal variant for " if h4 >= 0.5 else "No support for a shared causal variant for ")
         return f"{lead}{where} (PP.H4 = {_pp(h4)}). {s.get('interpretation', '')}".strip()
+    if c == "cojo":
+        k, top = s["n_signals"], (s.get("signals") or [{}])[0]
+        return (f"Conditional analysis of {s['trait']} (GCTA-COJO, p < {_g(s['p'])}): {k} independent signal{'' if k == 1 else 's'}"
+                + (f" on {s['n_chromosomes_with_signals']} chromosome{'' if s['n_chromosomes_with_signals'] == 1 else 's'}; first "
+                   f"{top['variant_id']} (joint {_p(top['pJ'])})" if k else "") + ".")
+    if c == "gsem.ldsc":
+        rg = [r["rg"] for r in s["rg"] if r.get("rg") is not None]
+        z = [h["h2_z"] for h in s["h2"]]
+        return (f"Multivariable LDSC of {_and(s['traits'])} (Genomic SEM): " + (
+            f"genetic correlations from {min(rg):.2f} to {max(rg):.2f}" if rg else "no genetic correlations (an h² "
+            "was not positive)") + f"; h² z from {min(z):.1f} to {max(z):.1f}.")
+    if c == "gsem.model":
+        return f"Genomic SEM {s['model']} ({s['estimation']}): {_gsem_fit(s['fit'])}" + (
+            "; standardised loadings " + ", ".join(f"{x['rhs']} {x['std_est']:.2f}" for x in s["loadings"])
+            if s.get("loadings") else "") + "."
+    if c == "mtcojo":
+        g = "; ".join(f"{x['covariate']} on {s['target']}: bxy {x['bxy']:.3f} (SE {x['bxy_se']:.3f})" for x in s.get("gsmr") or [])
+        return (f"{s['target']} adjusted for {_and(s['covariates'])} (mtCOJO): {s['n_snps']:,} SNPs, "
+                f"{s['n_significant_bC']:,} with adjusted p < 5e-8" + (f"; GSMR effect {g}" if g else "") + ".")
     if c == "finemap.susie":
         return _susie_finding(m, s)
     if c == "coloc.susie":
@@ -431,6 +476,14 @@ def _finding(m: dict[str, Any]) -> str:
         top = (s.get("top") or [{}])[0]
         name = top.get("FULL_NAME") or top.get("VARIABLE")
         return f"MAGMA set analysis: {s['n_sets']} tested" + (f"; smallest p for {name} ({_p(top.get('P'))})." if name else ".")
+    if c == "genes.map":
+        multi = sum(bool(x["top"]) and x["top"][0]["n_evidence"] >= 2 for x in s["loci"])
+        return (f"Gene mapping of {s['n_loci']} loci: {s['n_gene_rows']} locus-gene pairs with evidence; {multi} loci have a gene "
+                "supported by two or more evidence types (nearest gene, coding consequence, L2G, eQTL). This ranks genes by the "
+                "number of evidence types; it does not identify the causal gene.")
+    if c == "qtl.fetch":
+        return (f"eQTL data for {s['gene']} in {s['study']} ({s['tissue']}, {s['quant_method']}, N = {s['sample_size']}): "
+                f"{s['n_variants']:,} variants in {s['region_grch38']} (GRCh38).")
     if c == "genes":
         out = (f"{s['n_genes']} genes mapped to {s['n_loci']} loci ({s['mapping']})" if s.get("n_loci")
                else f"{s['n_genes']} user-supplied genes")
@@ -510,11 +563,16 @@ def _step_name(m: dict[str, Any]) -> str:
     t = _trait(m)
     return {"sumstats.load": f"Load {s.get('trait', t)}", "sumstats.liftover": f"Lift over {t}", "meta": "Meta-analysis",
             "ldsc.h2": f"Heritability of {t}", "ldsc.rg": f"Genetic correlation {s.get('trait1')} × {s.get('trait2')}",
-            "clump": f"Loci of {t}", "mr": f"MR {s.get('exposure', '')} → {s.get('outcome', '')}",
+            "ldsc.partitioned": f"Partitioned heritability of {t}", "ldsc.cts": f"Cell-type enrichment of {t}",
+            "clump": f"Loci of {t}", "cojo": f"Conditional analysis (COJO) of {t}",
+            "mtcojo": f"mtCOJO {s.get('target')} adjusted for {_and(s.get('covariates') or ['?'])}",
+            "gsem.ldsc": f"Genomic SEM LDSC of {_and(s.get('traits') or ['?'])}", "gsem.model": f"Genomic SEM {s.get('model')}",
+            "mr": f"MR {s.get('exposure', '')} → {s.get('outcome', '')}",
             "pleio.condfdr": "condFDR", "pleio.conjfdr": "conjFDR", "finemap.abf": f"Fine-mapping {t}",
             "coloc.abf": f"Colocalisation {s.get('trait1')} × {s.get('trait2')}", "magma.gene": "MAGMA genes", "magma.sets": "MAGMA sets",
             "finemap.susie": f"SuSiE fine-mapping {t}", "coloc.susie": f"coloc-SuSiE {s.get('trait1')} × {s.get('trait2')}",
-            "genes": "Genes, network, pathways"}.get(c, c)
+            "genes": "Genes, network, pathways", "genes.map": "Gene mapping",
+            "qtl.fetch": f"eQTLs of {s.get('gene')} in {s.get('study')}"}.get(c, c)
 
 
 def _step_text(m: dict[str, Any]) -> str:
@@ -541,10 +599,31 @@ def _step_text(m: dict[str, Any]) -> str:
         ref = ", ".join(r["name"] for r in m.get("refdata", []))
         return (f"Estimated the genetic correlation between {s['trait1']} and {s['trait2']} by cross-trait LD score "
                 f"regression on {s['n_snps']:,} SNPs ({ref}).")
+    if c == "ldsc.partitioned":
+        return (f"Partitioned the SNP heritability of {s['trait']} over the {s['n_categories']} annotations of the "
+                f"baselineLD v2.2 model by stratified LD score regression on {s['n_snps']:,} SNPs (overlapping categories; "
+                "enrichment over 1000G EUR SNPs with MAF > 5%).")
+    if c == "ldsc.cts":
+        return (f"Tested {s['n_tested']} cell-type or tissue annotations for heritability enrichment in {s['trait']} with "
+                "LDSC-SEG: each regressed jointly with its control and the baseline v1.2 model; one-sided p of the "
+                "cell-type coefficient.")
     if c == "clump":
         how = (f"by distance pruning ({s['kb']:,} kb window, no LD information)" if s.get("mode") == "distance"
                else f"by LD clumping (r² < {_g(s['r2'])} within {s['kb']:,} kb, panel {s.get('panel')})")
         return f"Grouped variants of {_trait(m)} with p < {_g(s['p1'])} into independent loci {how}: {s['n_index']:,} loci."
+    if c == "cojo":
+        return (f"Selected independent signals of {s['trait']} stepwise with GCTA-COJO (p < {_g(s['p'])}, collinearity "
+                f"r² < {_g(s['collinear'])}, {s['window_kb']:,} kb window) against the {s['panel']} panel: {s['n_signals']} signals.")
+    if c == "mtcojo":
+        return (f"Adjusted {s['target']} for {_and(s['covariates'])} with mtCOJO (instruments p < {_g(s['gwas_thresh'])}, "
+                f"clumping r² < {_g(s['clump_r2'])}; LD panel {s['panel']}, LD scores {s['ld_scores']}): {s['n_snps']:,} SNPs.")
+    if c == "gsem.ldsc":
+        return (f"Estimated the genetic covariance matrix S of {_and(s['traits'])} and its sampling covariance V with "
+                f"GenomicSEM's multivariable LD score regression ({s['ld_scores']}, weights {s['ld_weights']}); the traits "
+                "were munged as for genor ldsc and aligned to one allele.")
+    if c == "gsem.model":
+        return (f"Fitted {'one common factor' if s['model'] == 'common factor' else 'a user-specified model'} to S with "
+                f"GenomicSEM ({s['estimation']}; {s['identification']}): {s['model_text']}")
     if c == "mr":
         cl = s.get("clump") or {}
         how = ("used the user-supplied instrument list" if cl.get("mode") == "user-supplied instruments"
@@ -584,6 +663,15 @@ def _step_text(m: dict[str, Any]) -> str:
                 f"{down} kb downstream).")
     if c == "magma.sets":
         return f"Ran MAGMA {'gene-property' if p.get('covar') else 'gene-set'} analysis ({s['n_sets']} tested)."
+    if c == "genes.map":
+        qd = p.get("qtl_dataset") or []
+        return (f"Collected evidence for the genes of {s['n_loci']} loci (at most {p.get('top')}, smallest p first) within "
+                f"{p.get('window_kb'):,} kb: nearest protein-coding gene (Ensembl), coding consequences of the candidate variants "
+                f"(Ensembl VEP), Open Targets L2G scores" + (f" and eQTLs in {_and(qd)} (p < {_g(s['qtl_p'])}, eQTL Catalogue)"
+                                                              if qd else "") + ".")
+    if c == "qtl.fetch":
+        return (f"Read {s['gene']} in {s['study']} ({s['tissue']}) over {s['region_grch38']} from the eQTL Catalogue "
+                f"({s['n_variants']:,} variants after QC; GRCh38; ancestry {s.get('ancestry')}).")
     if c == "genes":
         out = (f"Mapped {s['n_loci']} loci (at most {p.get('top')}, smallest p first) to the nearest protein-coding gene "
                f"within {p.get('window_kb'):,} kb (Ensembl, {s.get('build')}): {s['n_genes']} genes."
@@ -612,10 +700,28 @@ def _summary_sentence(m: dict[str, Any], refs: str) -> str:
         return f"SNP heritability of {s['trait']} was estimated by LD score regression{lia}{refs}."
     if c == "ldsc.rg":
         return f"The genetic correlation between {s['trait1']} and {s['trait2']} was estimated by cross-trait LD score regression{refs}."
+    if c == "ldsc.partitioned":
+        return (f"The SNP heritability of {s['trait']} was partitioned over the baselineLD v2.2 annotations by stratified "
+                f"LD score regression{refs}.")
+    if c == "ldsc.cts":
+        return (f"Heritability enrichment of {s['trait']} in cell-type or tissue annotations was tested with LDSC-SEG, "
+                f"conditioning on the baseline v1.2 model{refs}.")
     if c == "clump":
         how = (f"distance pruning ({s['kb']:,} kb)" if s.get("mode") == "distance"
                else f"LD clumping (r² < {_g(s['r2'])}, {s['kb']:,} kb)")
         return f"Independent loci for {_trait(m)} were defined by {how} of variants with p < {_g(s['p1'])}{refs}."
+    if c == "cojo":
+        return (f"Independent signals of {s['trait']} were selected by stepwise conditional and joint analysis "
+                f"(GCTA-COJO, p < {_g(s['p'])}) with LD from the {s['panel']} reference panel{refs}.")
+    if c == "mtcojo":
+        return (f"Effects on {s['target']} were adjusted for {_and(s['covariates'])} by mtCOJO, with the covariate "
+                f"effects estimated by GSMR or, with too few instruments, by LD score regression{refs}.")
+    if c == "gsem.ldsc":
+        return (f"Genetic and sampling covariance matrices of {_and(s['traits'])} were estimated by multivariable LD score "
+                f"regression in Genomic SEM{refs}.")
+    if c == "gsem.model":
+        return (f"A {s['model']} was fitted to the genetic covariance matrix by {s['estimation']} estimation in Genomic "
+                f"SEM (lavaan){refs}.")
     if c == "mr":
         methods = _methods_of(s)
         return (f"The effect of {s['exposure']} on {s['outcome']} was estimated by two-sample Mendelian randomisation with "
@@ -641,6 +747,12 @@ def _summary_sentence(m: dict[str, Any], refs: str) -> str:
                 f"sets with coloc-SuSiE (p1 = {_g(pr['p1'])}, p2 = {_g(pr['p2'])}, p12 = {_g(pr['p12'])}){refs}.")
     if c.startswith("magma."):
         return f"{'Gene-based association' if c == 'magma.gene' else 'Gene-set or gene-property association'} was tested with MAGMA{refs}."
+    if c == "genes.map":
+        return (f"Genes at {s['n_loci']} loci were compared on four evidence types (nearest protein-coding gene, coding "
+                "consequence of the candidate variants, Open Targets L2G score" + (", eQTL" if s.get("qtl_datasets") else "")
+                + f"), counting the types that support each gene{refs}.")
+    if c == "qtl.fetch":
+        return f"eQTL summary statistics of {s['gene']} in {s['study']} ({s['tissue']}) were read from the eQTL Catalogue{refs}."
     if c == "genes":
         out = ("Loci were mapped to the nearest protein-coding gene" if s.get("n_loci") else "A user-supplied gene list was annotated")
         parts = []
@@ -753,6 +865,13 @@ def _facts(rows: list[tuple[str, str] | tuple[str, str, str | None]]) -> str:
         for r in rows) + "</dl>"
 
 
+def _gsem_fit(f: dict[str, Any]) -> str:
+    if not f.get("df"):
+        return "saturated (df = 0), fit not testable"
+    return (f"χ²({_num(f['df'])}) = {f['chisq']:.2f} ({_p(f.get('p_chisq'))}), CFI {f['CFI']:.3f}, "
+            f"SRMR {f['SRMR']:.3f}")
+
+
 def _flag(m: dict[str, Any], code: str) -> str | None:
     return next((w["severity"] for w in m.get("warnings", []) if w["code"] == code), None)
 
@@ -797,11 +916,73 @@ def _block(d: Path, m: dict[str, Any]) -> tuple[str, set[str]]:
                              "intercept": round(h["intercept"], 4), "intercept_se": round(h["intercept_se"], 4)}
                             for i in (1, 2) if (h := s.get(f"h2_trait{i}"))]).dropna(axis=1, how="all")
         return _facts(rows) + ("<h4>Heritability of each trait in this run</h4>" + _table(per, f"{d.name}_h2") if len(per) else ""), {"rg"}
+    if c == "ldsc.partitioned":
+        rows = [("Model", s["model"]), ("Total SNP h² (observed scale)", _se(s["h2_observed"], s.get("h2_observed_se")))]
+        if s.get("h2_liability") is not None:
+            rows.append(("Total SNP h² (liability scale)", _se(s["h2_liability"], s.get("h2_liability_se"))))
+        rows += [("LDSC intercept", _se(s["intercept"], s.get("intercept_se"))), ("Mean χ²", f"{s['mean_chi2']:.3f}"),
+                 ("λGC", f"{s['lambda_gc']:.3f}"), ("SNPs", _int(s.get("n_snps")), _flag(m, "ldsc_few_snps"))]
+        out = _facts(rows)
+        if "table" in files:
+            df = pd.read_csv(files["table"], sep="\t").sort_values("Enrichment_p", na_position="last")
+            out += ("<h4>Categories by enrichment p</h4>" + _table(
+                df.head(MAX_ROWS), f"{d.name}_partitioned",
+                "Enrichment = proportion of h² / proportion of SNPs; its p tests enrichment. Coefficient z tests the "
+                "category's contribution beyond the other annotations (τ*); |z| > 1.96 is nominal."))
+        return out, {"table"}
+    if c == "ldsc.cts":
+        out = _facts([("Cell types tested", _int(s["n_tested"])), ("Bonferroni threshold", _g(s["bonferroni_p"]))])
+        if "table" in files:
+            df = pd.read_csv(files["table"], sep="\t")
+            out += "<h4>Cell types by p</h4>" + _table(df.head(MAX_ROWS), f"{d.name}_cell_types")
+        return out, {"table"}
     if c == "clump":
         how = "distance pruning (no LD)" if s.get("mode") == "distance" else f"LD clumping, panel {s.get('panel')}"
         return _facts([("Method", how, _flag(m, "distance_clumping")), ("Index p threshold", _g(s["p1"])),
                        ("Window", f"{s['kb']:,} kb"), ("r²", _g(s["r2"]) if s.get("mode") != "distance" else "not used"),
                        ("Independent loci", _int(s.get("n_index")))]), set()
+    if c == "cojo":
+        rows = [("Trait", s["trait"]), ("Panel", f"{s['panel']} ({s['panel_population']})", _flag(m, "cojo_small_reference")),
+                ("Selection p", _g(s["p"])), ("Collinearity r²", _g(s["collinear"])), ("Window", f"{s['window_kb']:,} kb"),
+                ("Region", s.get("region") or "every chromosome with a hit"), ("Variants over the threshold", _int(s["n_candidates"])),
+                ("Independent signals", _int(s["n_signals"]))]
+        out = _facts(rows)
+        if "independent_signals" in files:
+            df = pd.read_csv(files["independent_signals"], sep="\t")
+            if len(df):
+                out += "<h4>Independent signals</h4>" + _table(df.head(MAX_ROWS), f"{d.name}_signals")
+        return out, {"independent_signals"}
+    if c == "mtcojo":
+        rows = [("Target", s["target"]), ("Covariates", _and(s["covariates"])),
+                ("Panel", f"{s['panel']} ({s['panel_population']})", _flag(m, "cojo_small_reference")),
+                ("LD scores", f"{s['ld_scores']}, {s['ld_weights']}"), ("Instrument p", _g(s["gwas_thresh"])),
+                ("Instrument clumping r²", _g(s["clump_r2"]), _flag(m, "mtcojo_few_instruments")),
+                ("SNPs adjusted", _int(s["n_snps"])), ("Adjusted p < 5e-8", _int(s["n_significant_bC"]))]
+        g = pd.DataFrame(s.get("gsmr") or [])
+        return _facts(rows) + ("<h4>Effect of each covariate on the target (GSMR bxy)</h4>" + _table(g, f"{d.name}_gsmr")
+                               if len(g) else "") + '<p class="note">The adjusted table is mtcojo.tsv.gz (in Files).</p>', {"mtcojo"}
+    if c == "gsem.ldsc":
+        rows = [("Traits", _and(s["traits"])), ("Ancestry", str(s["ancestry"])),
+                ("LD scores", f"{s['ld_scores']}, {s['ld_weights']}"),
+                ("Smallest eigenvalue of S", f"{s['min_eigenvalue_S']:.3g}", _flag(m, "gsem_s_not_positive_definite"))]
+        h2 = pd.DataFrame(s["h2"])[["trait", "h2", "h2_se", "h2_z", "intercept", "scale"]].round(4)
+        rg = {(r["trait1"], r["trait2"]): f"{r['rg']:.2f} ({r['rg_se']:.2f})" for r in s["rg"] if r.get("rg") is not None}
+        mat = pd.DataFrame([{"trait": a, **{b: "1" if a == b else rg.get((a, b)) or rg.get((b, a)) for b in s["traits"]}}
+                            for a in s["traits"]])
+        return (_facts(rows) + "<h4>Genetic correlations, rg (SE)</h4>" + _table(mat, f"{d.name}_rg_matrix")
+                + "<h4>SNP heritability of each trait</h4>" + _table(h2, f"{d.name}_h2",
+                "Liability scale for binary traits with a population prevalence; GenomicSEM's estimator (no "
+                "two-step), so values differ slightly from genor ldsc h2.")), {"rg", "h2"}
+    if c == "gsem.model":
+        f = s["fit"]
+        rows = [("Model", s["model_text"]), ("Estimation", s["estimation"]), ("Identification", s["identification"]),
+                ("Fit", _gsem_fit(f), _flag(m, "gsem_saturated")), ("AIC", _num(f.get("AIC")))]
+        out = _facts(rows)
+        if "parameters" in files:
+            out += "<h4>Parameters</h4>" + _table(pd.read_csv(files["parameters"], sep="\t"), f"{d.name}_parameters",
+                                                  "est/se: unstandardised; std_est/std_se: standardised (GenomicSEM). "
+                                                  "Loadings depend on the model; a factor is not a causal claim.")
+        return out, {"parameters", "fit", "fit_table", "model"}
     if c == "mr":
         return _mr_block(d, m, files), {"harmonised", "results", "single_snp", "leave_one_out", "strobe_mr",
                                         "scatter", "forest", "funnel", "leave_one_out_plot"}
@@ -854,6 +1035,24 @@ def _block(d: Path, m: dict[str, Any]) -> tuple[str, set[str]]:
         top = pd.DataFrame(s.get("top") or [])
         return _facts([("Sets or properties tested", _int(s.get("n_sets")))]) + (
             "<h4>Smallest p-values</h4>" + _table(top, f"{d.name}_top_sets") if len(top) else ""), set()
+    if c == "genes.map":
+        loc = pd.DataFrame([{"locus": x["locus"], "candidates": f"{x['n_candidates']} ({x['candidate_source'].replace('_', ' ')})",
+                             "genes with evidence": x["n_genes"],
+                             "most evidence types": ", ".join(f"{g['gene']} ({g['n_evidence']})" for g in x["top"])}
+                            for x in s["loci"]])
+        return _facts([("Loci", _int(s.get("n_loci"))), ("Window", f"{s.get('window_kb'):,} kb"),
+                       ("eQTL datasets", ", ".join(s.get("qtl_datasets") or []) or "none"),
+                       ("Lookup failures", ", ".join(s.get("lookup_failures") or []) or "none",
+                        "warning" if s.get("lookup_failures") else None)]
+                      ) + ('<p class="note">Genes are listed by the number of evidence types that support them (nearest gene, '
+                           "coding consequence, L2G, eQTL). An eQTL at a candidate variant is not colocalisation, and the "
+                           "nearest gene is a hypothesis.</p><h4>Per locus</h4>" + _table(loc, f"{d.name}_loci")), set()
+    if c == "qtl.fetch":
+        return _facts([("Dataset", f"{s['dataset']}: {s['study']}, {s['tissue']}, {s['condition']}"),
+                       ("Quantification", str(s["quant_method"])), ("Sample size", _int(s.get("sample_size"))),
+                       ("Gene", f"{s['gene']} ({s['gene_id']})"), ("Region (GRCh38)", s["region_grch38"]),
+                       ("Variants after QC", _int(s.get("n_variants"))), ("Ancestry (stated by the user)", str(s.get("ancestry")))]
+                      ), {"rows"}
     if c == "genes":
         net, enr, a = s.get("network") or {}, s.get("enrichment") or {}, s.get("annotations") or {}
         return _facts([("Mapping", str(s.get("mapping"))), ("Genes", _int(s.get("n_genes"))),

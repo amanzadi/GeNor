@@ -11,7 +11,8 @@ Network, Pathways and Tissues & cells tabs.
 
 This is descriptive and positional. The nearest gene is often not the causal gene, and GeNor
 computes no tissue or cell-type enrichment statistic: for a test, use the
-[MAGMA](magma.md) gene-property analysis. Do not name a causal gene from this output alone;
+[MAGMA](magma.md) gene-property analysis. For several kinds of evidence per gene (consequence, Open Targets L2G, eQTL) use
+[`genor genes map`](qtl-and-gene-mapping.md). Do not name a causal gene from this output alone;
 confirm with fine-mapping, colocalisation or Open Targets locus-to-gene scores (see
 [lookups](lookups.md)).
 

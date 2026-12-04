@@ -120,21 +120,25 @@ Each method links to its page on the documentation site.
 |---|---|---|
 | [Loading, QC, liftover](https://amanzadi.github.io/GeNor/methods/sumstats/) | Load any common format (GWAS-VCF, PLINK 2, REGENIE, SAIGE, METAL, FinnGen), infer the build, QC, liftover, Manhattan/QQ | native |
 | [Meta-analysis](https://amanzadi.github.io/GeNor/methods/meta-analysis/) | Fixed-effect IVW, DerSimonian-Laird random effects, Q, I², tau², sample-size weighted Z | native |
-| [LDSC heritability and rg](https://amanzadi.github.io/GeNor/methods/ldsc/) | SNP heritability (observed and liability scale), genetic correlation, intercepts | vendored LDSC code + Zenodo reference files (EUR, EAS) |
+| [LDSC heritability and rg](https://amanzadi.github.io/GeNor/methods/ldsc/) | SNP heritability (observed and liability scale), genetic correlation, intercepts; partitioned h2 (baselineLD v2.2) and cell-type enrichment (LDSC-SEG), EUR | vendored LDSC code + Zenodo reference files (EUR, EAS; Pan-UKB for AFR, AMR, SAS) |
 | [Clumping](https://amanzadi.github.io/GeNor/methods/clumping/) | Independent loci; MR instruments | PLINK 2 + 1000 Genomes (EUR, EAS, AFR, AMR, SAS); distance-only fallback |
 | [Mendelian randomisation](https://amanzadi.github.io/GeNor/methods/mendelian-randomisation/) | IVW, MR-Egger, weighted median/mode, Steiger, plots, STROBE-MR checklist | native |
 | [condFDR / conjFDR](https://amanzadi.github.io/GeNor/methods/pleiofdr/) | Conditional and shared loci for two traits | [pleioFDR Python port](https://github.com/espenhgn/pleiofdr/tree/python-port) (optional, Python ≥ 3.13) |
 | [Planning (`genor plan`)](https://amanzadi.github.io/GeNor/methods/) | Reads the loaded traits, runs nothing, and lists what each analysis needs, what is blocked and which questions to put to you | native |
 | [Fine-mapping](https://amanzadi.github.io/GeNor/methods/fine-mapping/) | Wakefield ABF posteriors and credible sets | native |
 | [Fine-mapping with SuSiE-RSS](https://amanzadi.github.io/GeNor/methods/susie/) | Several signals per locus: PIPs and a credible set per signal, with LD from the 1000 Genomes panel | native, checked against susieR 0.14.2 |
+| [COJO and mtCOJO](https://amanzadi.github.io/GeNor/methods/cojo/) | Independent signals with joint effects (COJO); effects adjusted for a covariate trait (mtCOJO) | GCTA (pinned binary) + 1000 Genomes |
+| [Genomic SEM](https://amanzadi.github.io/GeNor/methods/genomic-sem/) | Multivariable LDSC and structural equation models (common genetic factor, your own lavaan model) | GenomicSEM in GeNor's own private R (`genor setup r`, opt-in; no system R) |
 | [Colocalisation](https://amanzadi.github.io/GeNor/methods/colocalisation/) | coloc ABF, H0 to H4; coloc-SuSiE for loci with several signals | native, checked against coloc 5.2.3 |
 | [MAGMA](https://amanzadi.github.io/GeNor/methods/magma/) | Gene, gene-set and gene-property analysis | MAGMA, installed by you (licence forbids bundling) |
 | [Genes, networks, pathways, tissues](https://amanzadi.github.io/GeNor/methods/genes/) | Nearest gene per locus, STRING network, g:Profiler enrichment, GTEx and Human Protein Atlas expression | public APIs + GTEx and HPA tables |
+| [eQTL Catalogue and gene mapping](https://amanzadi.github.io/GeNor/methods/qtl-and-gene-mapping/) | eQTL lookups, one gene's eQTLs as a trait for colocalisation, and per-locus gene evidence (nearest gene, coding consequence, Open Targets L2G, eQTL) | eQTL Catalogue (tabix over HTTPS), Ensembl VEP, Open Targets |
 | [Database lookups](https://amanzadi.github.io/GeNor/methods/lookups/) | Open Targets (targets, diseases, credible sets, L2G, coloc), Ensembl VEP and genes in a region, STRING, g:Profiler | public APIs, no keys |
 | [Reports and write-up](https://amanzadi.github.io/GeNor/methods/report/) | Markdown and a self-contained tabbed HTML report with warnings, decisions and references | native |
 
-Not yet in GeNor: COJO runs, SMR/HEIDI (on hold), QTL API lookups, MR-PRESSO, MVMR,
-partitioned LDSC, LAVA, MiXeR, PRS weights. See the [roadmap](docs/roadmap.md).
+Not yet in GeNor: SMR/HEIDI (on hold), GTEx v10 summary statistics by region (a significant-eQTL lookup
+exists), MR-PRESSO, MVMR,
+LAVA, MiXeR, PRS weights. See the [roadmap](docs/roadmap.md).
 
 ## How agents use it
 

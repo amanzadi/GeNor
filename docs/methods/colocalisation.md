@@ -28,7 +28,7 @@ effect (see [Mendelian randomisation](mendelian-randomisation.md)).
 | Two traits | Trait directories from [`genor sumstats load`](sumstats.md) on the **same genome build** (known and different builds stop the run). |
 | Per trait | `beta` and `standard_error` for every variant in the region (preferred), or `p_value` with `effect_allele_frequency` and `n` (and the case fraction for a case-control trait). The trait type (quantitative or binary) sets the prior. |
 | Overlap | At least 10 variants shared by both traits in the region; dense, overlapping coverage matters most. |
-| A QTL | GeNor does not query eQTL or pQTL services. Download the data yourself (`genor sumstats sources gtex`, `eqtl-catalogue`, `eqtlgen`) and load one molecular trait (one gene, one tissue) as its own trait with its sample size. |
+| A QTL | For eQTL Catalogue data, `genor qtl fetch` writes one gene's summary statistics in a region as a GRCh38 trait ([eQTL Catalogue and gene mapping](qtl-and-gene-mapping.md)); lift the GWAS or the QTL trait so the builds match. For other QTL or pQTL data (GTEx, eQTLGen: `genor sumstats sources`), download them and load one molecular trait (one gene, one tissue) as its own trait with its sample size. |
 | Reference data, tools | None. |
 
 ## How to run it

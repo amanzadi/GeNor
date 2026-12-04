@@ -15,7 +15,9 @@ uv run python scripts/gen_cli_docs.py   # regenerate docs/cli.md, docs/mcp.md, d
 sh scripts/publish_docs.sh    # rebuild the website and push it to the gh-pages branch
 ```
 
-Run all four (pytest, ruff, docs regeneration, `git diff docs/`) before finishing a change.
+Run all four (pytest, ruff, docs regeneration, `git diff docs/`) before finishing a change. CI and the
+live/slow suite do not run automatically; start them with `gh workflow run CI` / `gh workflow run Nightly`.
+The local checks are the gate.
 
 ## Rules
 
@@ -36,6 +38,8 @@ Run all four (pytest, ruff, docs regeneration, `git diff docs/`) before finishin
 - **CLI, MCP and skills stay in sync.** A new CLI option or warning code needs: the MCP mapping
   (`mcp_server.METHODS` or a tool), the regenerated docs, and the relevant skill's
   "Failure signatures" / "Defaults" sections.
+- **R only in GeNor's private R** (`genor setup r`, opt-in): R scripts go in `src/genor/rscripts/` and run
+  through `backends.rscript`; the core stays R-free and never uses a system R.
 - Keep skills under 500 lines; depth goes in `references/`.
 - Python ≥ 3.11 (no 3.12-only syntax). Linux and macOS only.
 

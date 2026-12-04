@@ -36,25 +36,30 @@ app = typer.Typer(
 )
 sumstats_app = typer.Typer(help="Load, QC, lift over summary statistics; where to find GWAS.", no_args_is_help=True)
 meta_app = typer.Typer(help="Meta-analysis (IVW fixed/random effects, sample-size weighted).", no_args_is_help=True)
-ldsc_app = typer.Typer(help="LD score regression: SNP heritability and genetic correlation.", no_args_is_help=True)
+ldsc_app = typer.Typer(help="LD score regression: SNP heritability, genetic correlation, partitioned h2, cell types.",
+                       no_args_is_help=True)
 clump_app = typer.Typer(help="LD clumping into independent loci.", no_args_is_help=True)
+cojo_app = typer.Typer(help="GCTA conditional analysis: independent signals (COJO) and mtCOJO adjustment.", no_args_is_help=True)
+gsem_app = typer.Typer(help="Genomic SEM: multivariable LDSC and structural equation models (GenomicSEM in GeNor's "
+                                 "private R: genor setup r).", no_args_is_help=True)
 mr_app = typer.Typer(help="Two-sample Mendelian randomisation with STROBE-MR report.", no_args_is_help=True)
 pleio_app = typer.Typer(help="condFDR / conjFDR with pleioFDR (Python port).", no_args_is_help=True)
 finemap_app = typer.Typer(help="Fine-mapping (ABF, single causal variant; SuSiE-RSS, several).", no_args_is_help=True)
 coloc_app = typer.Typer(help="Colocalisation (coloc ABF; coloc-SuSiE).", no_args_is_help=True)
 magma_app = typer.Typer(help="MAGMA gene / gene-set / gene-property analysis (user-installed MAGMA).", no_args_is_help=True)
 genes_app = typer.Typer(help="Loci to genes, then STRING network, g:Profiler enrichment and GTEx expression.", no_args_is_help=True)
-lookup_app = typer.Typer(help="Open Targets, Ensembl, STRING and g:Profiler lookups.", no_args_is_help=True)
+qtl_app = typer.Typer(help="eQTL Catalogue summary statistics as loaded traits for colocalisation.", no_args_is_help=True)
+lookup_app = typer.Typer(help="Open Targets, Ensembl, STRING, g:Profiler, eQTL Catalogue and GTEx lookups.", no_args_is_help=True)
 report_app = typer.Typer(help="Build reports from run directories.", no_args_is_help=True)
 refdata_app = typer.Typer(help="Reference data (LD scores, LD panels, chain files).", no_args_is_help=True)
-backend_app = typer.Typer(help="External tools (PLINK 2, GCTA, SMR, MAGMA, pleioFDR).", no_args_is_help=True)
+backend_app = typer.Typer(help="External tools (PLINK 2, GCTA, SMR, MAGMA, pleioFDR, micromamba, GeNor's private R).", no_args_is_help=True)
 job_app = typer.Typer(help="Background jobs for long analyses.", no_args_is_help=True)
 skills_app = typer.Typer(help="Agent skills: list, show, install for Claude/Codex/opencode.", no_args_is_help=True)
 
 for sub, name in [(sumstats_app, "sumstats"), (meta_app, "meta"), (ldsc_app, "ldsc"),
-                  (clump_app, "clump"), (mr_app, "mr"), (pleio_app, "pleio"),
+                  (clump_app, "clump"), (cojo_app, "cojo"), (gsem_app, "gsem"), (mr_app, "mr"), (pleio_app, "pleio"),
                   (finemap_app, "finemap"), (coloc_app, "coloc"), (magma_app, "magma"), (genes_app, "genes"),
-                  (lookup_app, "lookup"), (report_app, "report"), (refdata_app, "refdata"),
+                  (qtl_app, "qtl"), (lookup_app, "lookup"), (report_app, "report"), (refdata_app, "refdata"),
                   (backend_app, "backend"), (job_app, "job"), (skills_app, "skills")]:
     app.add_typer(sub, name=name)
 
@@ -137,7 +142,7 @@ def doctor() -> None:
 
 @app.command()
 def setup(components: Annotated[list[str] | None, typer.Argument(
-              help="ldsc, ldsc-eas, liftover, clump-eur, clump-eas, clump-afr, clump-amr, clump-sas, genes, pleio, magma")] = None,
+              help="ldsc, ldsc-eas, liftover, clump-eur, clump-eas, clump-afr, clump-amr, clump-sas, cojo, genes, pleio, r, magma")] = None,
           yes: Annotated[bool, typer.Option("--yes", "-y", help="Install the chosen components")] = False) -> None:
     """Choose what to install. No arguments: every component with licences and sizes. With components:
     the de-duplicated download and disk total for that choice; add --yes to install."""
@@ -162,12 +167,16 @@ def example(out: Annotated[Path, typer.Option("--out", "-o")] = Path("genor_exam
 
 @app.command()
 def plan(paths: Annotated[list[Path], typer.Argument(
-        help="Loaded trait directories (genor sumstats load --out), optionally earlier run directories.")]) -> None:
+        help="Loaded trait directories (genor sumstats load --out), optionally earlier run directories.")],
+         mode: Annotated[str | None, typer.Option(help="guided (ask what to run and what to leave out) or "
+                                                       "automatic (the standard analyses that can run now).")] = None,
+         want: Annotated[list[str] | None, typer.Option(help="Analysis to run, e.g. ldsc.h2; repeatable.")] = None,
+         skip: Annotated[list[str] | None, typer.Option(help="Analysis to leave out; repeatable.")] = None) -> None:
     """Plan before running: what each analysis needs, what is blocked and why, MR direction options,
     and the questions to put to the user. Runs nothing and downloads nothing."""
     from genor.commands import plan as f
 
-    emit(f(paths))
+    emit(f(paths, mode, want, skip))
 
 
 @app.command()
@@ -275,6 +284,26 @@ def ldsc_rg(trait1: Path, trait2: Path, out: Out = None,
            pop_prev1=pop_prev1, pop_prev2=pop_prev2))
 
 
+@ldsc_app.command("partitioned")
+def ldsc_partitioned(trait: Path, out: Out = None,
+                     pop_prev: Annotated[float | None, typer.Option(help="Population prevalence (binary traits).")] = None) -> None:
+    """Partitioned heritability (stratified LDSC, baselineLD v2.2, EUR): enrichment per functional annotation."""
+    from genor.commands import ldsc_partitioned as f
+
+    emit(f(trait, _out(out, f"partitioned_{trait.name}"), pop_prev=pop_prev))
+
+
+@ldsc_app.command("cts")
+def ldsc_cts(trait: Path,
+             cts_ref: Annotated[Path, typer.Option(help=".ldcts file of a cell-type LD score set (paths in it are "
+                                                        "relative to its folder)")],
+             out: Out = None) -> None:
+    """Cell-type / tissue enrichment (LDSC-SEG, baseline v1.2, EUR) with user-supplied cell-type LD scores."""
+    from genor.commands import ldsc_cts as f
+
+    emit(f(trait, _out(out, f"cts_{trait.name}"), cts_ref=cts_ref))
+
+
 # ---------------------------------------------------------------- clump
 
 
@@ -290,6 +319,64 @@ def clump_run(trait: Path, out: Out = None,
     from genor.commands import clump_run as f
 
     emit(f(trait, _out(out, f"clump_{trait.name}"), mode=mode, preset=preset, p1=p1, r2=r2, kb=kb, panel=panel))
+
+
+# ---------------------------------------------------------------- COJO
+
+
+@cojo_app.command("run")
+def cojo_run(trait: Path, out: Out = None,
+             p: Annotated[float, typer.Option(help="Selection p-value (GCTA --cojo-p)")] = 5e-8,
+             window_kb: Annotated[int, typer.Option(help="Collinearity window in kb (GCTA --cojo-wind)")] = 10_000,
+             collinear: Annotated[float, typer.Option(help="Collinearity r2 cut-off (GCTA --cojo-collinear)")] = 0.9,
+             panel: Annotated[str | None, typer.Option(help="LD panel (default: from the trait's ancestry)")] = None,
+             region: Annotated[str | None, typer.Option(help="chr:start-end; default: every chromosome with a hit")] = None) -> None:
+    """Stepwise selection of independent signals with joint effects (GCTA-COJO, 1000G LD)."""
+    from genor.commands import cojo_run as f
+
+    emit(f(trait, _out(out, f"cojo_{trait.name}"), p=p, window_kb=window_kb, collinear=collinear, panel=panel,
+           region=region))
+
+
+@cojo_app.command("mt")
+def cojo_mt(target: Annotated[Path, typer.Option(help="Trait to adjust (trait directory)")],
+            covariate: Annotated[list[Path], typer.Option(help="Trait to adjust for; repeatable")],
+            out: Out = None,
+            gwas_thresh: Annotated[float, typer.Option(help="Instrument p-value (GCTA --gwas-thresh)")] = 5e-8,
+            clump_r2: Annotated[float, typer.Option(help="Instrument clumping r2 (GCTA --clump-r2)")] = 0.05,
+            panel: Annotated[str | None, typer.Option(help="LD panel (default: from the trait's ancestry)")] = None) -> None:
+    """mtCOJO: effects on the target trait adjusted for covariate traits (GCTA, EUR and EAS)."""
+    from genor.commands import mtcojo_run as f
+
+    emit(f(target, covariate, _out(out, f"mtcojo_{target.name}"), gwas_thresh=gwas_thresh, clump_r2=clump_r2,
+           panel=panel))
+
+
+# ---------------------------------------------------------------- Genomic SEM
+
+
+@gsem_app.command("ldsc")
+def gsem_ldsc(traits: Annotated[list[Path], typer.Argument(help="Two or more loaded trait directories (three or more "
+                                                                "for a model), one ancestry (EUR or EAS)")],
+              out: Out = None) -> None:
+    """Multivariable LDSC (GenomicSEM::ldsc): genetic covariance S, its sampling covariance V, rg, h2."""
+    from genor.commands import gsem_ldsc as f
+
+    emit(f(traits, _out(out, "gsem_ldsc_" + "_".join(t.name for t in traits))))
+
+
+@gsem_app.command("model")
+def gsem_model(ldsc_run: Annotated[Path, typer.Argument(help="Run directory of genor gsem ldsc")],
+               out: Out = None,
+               common_factor: Annotated[bool, typer.Option(help="One factor on every trait (GenomicSEM::commonfactor)")] = False,
+               model: Annotated[Path | None, typer.Option(help="lavaan model syntax file naming the traits of the ldsc run "
+                                                                "(GenomicSEM::usermodel)")] = None,
+               estimation: Annotated[str, typer.Option(help="DWLS or ML")] = "DWLS") -> None:
+    """Fit a structural equation model to a gsem ldsc run: parameters, standardised estimates and fit."""
+    from genor.commands import gsem_model as f
+
+    emit(f(ldsc_run, _out(out, f"gsem_model_{ldsc_run.name}"), common_factor=common_factor, model=model,
+           estimation=estimation))
 
 
 # ---------------------------------------------------------------- MR
@@ -456,6 +543,43 @@ def genes_run(out: Out = None,
            sources=sources.split(",") if sources else None, background=background))
 
 
+@genes_app.command("map")
+def genes_map(loci: Annotated[Path, typer.Option(help="Run directory of genor clump run (or its index_variants.tsv)")],
+              out: Out = None,
+              finemap: Annotated[list[Path] | None, typer.Option(help="Run directory of genor finemap susie or abf, repeatable; "
+                                                                      "its credible sets replace the index variant")] = None,
+              qtl_dataset: Annotated[list[str] | None, typer.Option(help="eQTL Catalogue dataset ID, repeatable "
+                                                                         "(genor lookup qtl-datasets)")] = None,
+              build: Annotated[str | None, typer.Option(help="GRCh37 | GRCh38 (default: the clumped trait's build)")] = None,
+              top: Annotated[int, typer.Option(help="Map at most this many loci, smallest p first")] = 50,
+              window_kb: Annotated[int, typer.Option(help="Search window around each index variant")] = 500,
+              qtl_p: Annotated[float, typer.Option(help="eQTL nominal p-value threshold at a candidate variant")] = 1e-5) -> None:
+    """Per locus and gene, the evidence types that support it: nearest gene, coding consequence (Ensembl VEP),
+    Open Targets L2G and eQTLs (eQTL Catalogue), for the candidate variants of each locus. Queries online services."""
+    from genor.commands import genes_map as f
+
+    emit(f(_out(out, "genes_map"), loci=loci, finemap=finemap, qtl_dataset=qtl_dataset, build=build, top=top,
+           window_kb=window_kb, qtl_p=qtl_p))
+
+
+# ---------------------------------------------------------------- QTL
+
+
+@qtl_app.command("fetch")
+def qtl_fetch(dataset: Annotated[str, typer.Option(help="eQTL Catalogue dataset ID, e.g. QTD000001")],
+              gene: Annotated[str, typer.Option(help="Gene symbol or Ensembl ID")],
+              region: Annotated[str, typer.Option(help="chr:start-end, at most 1 Mb")],
+              build: Annotated[str | None, typer.Option(help="GRCh37 | GRCh38 of the region (asked if missing; "
+                                                             "GRCh37 is lifted)")] = None,
+              ancestry: Annotated[str | None, typer.Option(help="Ancestry of the dataset's samples (the table does not say)")] = None,
+              out: Out = None) -> None:
+    """One gene's eQTL summary statistics in a region (GRCh38, from the eQTL Catalogue) as a trait directory for
+    genor coloc. Reads only the region, over HTTPS."""
+    from genor.commands import qtl_fetch as f
+
+    emit(f(_out(out, f"qtl_{dataset}_{gene}"), dataset=dataset, gene=gene, region=region, build=build, ancestry=ancestry))
+
+
 # ---------------------------------------------------------------- lookups
 
 
@@ -536,6 +660,41 @@ def lookup_enrich(genes: list[str],
 
     bg = background.read_text().split() if background else None
     emit({"status": "ok", **s.gprofiler(genes, bg, sources.split(",") if sources else None)})
+
+
+@lookup_app.command("qtl-datasets")
+def lookup_qtl_datasets(study: Annotated[str | None, typer.Option(help="Text in the study name, or a QTS ID")] = None,
+                        tissue: Annotated[str | None, typer.Option(help="Text in the tissue, cell type, sample group or condition")] = None,
+                        method: Annotated[str | None, typer.Option(help="ge (gene expression), exon, tx, txrev, leafcutter, microarray, aptamer")] = None,
+                        refresh: Annotated[bool, typer.Option(help="Download the dataset table again")] = False) -> None:
+    """eQTL Catalogue datasets that can be read by region (tabix over HTTPS), with their file URLs."""
+    from genor.lookup import qtl
+
+    rows = qtl.datasets(study, tissue, method, refresh)
+    emit({"status": "ok", "n_datasets": len(rows), "datasets": rows[:100],
+          "note": "First 100 shown; narrow with --study, --tissue, --method." if len(rows) > 100 else ""})
+
+
+@lookup_app.command("qtl")
+def lookup_qtl(dataset: Annotated[str, typer.Option(help="eQTL Catalogue dataset ID")],
+               region: Annotated[str | None, typer.Option(help="chr:start-end, at most 1 Mb")] = None,
+               variant: Annotated[str | None, typer.Option(help="rsID or chr:pos")] = None,
+               gene: Annotated[str | None, typer.Option(help="Gene symbol or Ensembl ID")] = None,
+               build: Annotated[str | None, typer.Option(help="GRCh37 | GRCh38 of a region or chr:pos (asked if missing; GRCh37 is lifted)")] = None,
+               n: Annotated[int, typer.Option(help="Rows to return, smallest p first")] = 25) -> None:
+    """eQTL Catalogue associations in a region or at one variant (GRCh38 coordinates in the result)."""
+    from genor.lookup import qtl
+
+    emit({"status": "ok", **qtl.lookup(dataset, region, variant, gene, build, n)})
+
+
+@lookup_app.command("gtex-eqtl")
+def lookup_gtex_eqtl(gene: str, dataset: Annotated[str, typer.Option(help="gtex_v10 or gtex_v8")] = "gtex_v10",
+                     tissue: Annotated[str | None, typer.Option(help="GTEx tissue ID, e.g. Liver")] = None) -> None:
+    """Significant single-tissue eQTLs of a gene from the GTEx Portal (GRCh38)."""
+    from genor.lookup import services as s
+
+    emit({"status": "ok", **s.gtex_eqtls(gene, dataset, tissue)})
 
 
 # ---------------------------------------------------------------- report

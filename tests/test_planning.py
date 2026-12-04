@@ -13,7 +13,7 @@ import pytest
 
 from genor import backends, refdata
 from genor.errors import GenorError
-from genor.planning import plan
+from genor.planning import ANALYSES, plan
 
 
 def _by(out, analysis, *traits):
@@ -161,3 +161,70 @@ def test_susie_n_from_variant_column_matches_command(loaded_pair, monkeypatch):
     assert "needs N" in _susie_block(t)[0]
     t["has_variant_n"] = True  # commands._susie_n takes N from a per-variant n column
     assert _susie_block(t)[0] is None
+
+
+def test_mode_question_want_skip_and_automatic(loaded_pair, monkeypatch):
+    bmi, mdd = loaded_pair
+    out = plan([bmi, mdd])
+    first = out["ask_user"][0]
+    assert first["options"] == ["guided", "automatic"] and "how do you want to work" in first["question"].lower()
+    assert out["mode"] is None and out["want"] == [] and out["skip"] == []
+    assert all(isinstance(e["selected"], bool) for e in out["analyses"])
+    assert _by(out, "ldsc.h2", "BMI_sim")["selected"]  # blocked by a download: still offered, as before
+    assert not _by(out, "magma.gene", "BMI_sim")["selected"]
+    assert any(s.startswith("genor ldsc h2") for s in out["next_steps"])
+    assert {e["analysis"] for e in out["analyses"]} <= set(ANALYSES)
+
+    g = plan([bmi, mdd], mode="guided")
+    assert not any("how do you want to work" in a["question"].lower() for a in g["ask_user"])
+    assert g["ask_user"][-1]["question"].startswith("Is there anything you want to leave out")
+    assert not any(e["selected"] for e in g["analyses"]) and g["next_steps"][0].startswith("Nothing is selected")
+
+    w = plan([bmi, mdd], mode="guided", want=["ldsc.h2"], skip=["ldsc.rg"])
+    assert [e["analysis"] for e in w["analyses"] if e["selected"]] == ["ldsc.h2", "ldsc.h2"]
+    assert w["want"] == ["ldsc.h2"] and w["skip"] == ["ldsc.rg"]
+    assert sum(s.startswith("genor ldsc h2") for s in w["next_steps"]) == 2 and not any("ldsc rg" in s for s in w["next_steps"])
+    sk = plan([bmi, mdd], skip=["mr", "genes"])
+    assert not any(e["selected"] for e in sk["analyses"] if e["analysis"] in ("mr", "genes"))
+    assert _by(sk, "ldsc.h2", "BMI_sim")["selected"]
+
+    a = plan([bmi, mdd], mode="automatic")
+    assert not any(e["selected"] for e in a["analyses"])  # every standard analysis needs a download here
+    assert any(r["analysis"] == "ldsc.h2" and "genor setup" in r["needs"] for r in a["available_on_request"])
+    assert not any("Which analyses" in x["question"] or "learn" in x["question"] for x in a["ask_user"])
+    assert any("exposure" in x["question"] for x in a["ask_user"])
+    assert not any(s.startswith("genor setup") for s in a["next_steps"])
+
+    monkeypatch.setattr(refdata, "is_installed", lambda name: True)
+    monkeypatch.setattr(backends, "find", lambda name: Path("/usr/bin/true"))
+    a = plan([bmi, mdd], mode="automatic")
+    assert _by(a, "ldsc.h2", "BMI_sim")["selected"] and not _by(a, "finemap.abf", "BMI_sim")["selected"]
+
+
+def test_plan_bad_mode_and_analysis(loaded_pair):
+    bmi, mdd = loaded_pair
+    with pytest.raises(GenorError) as e:
+        plan([bmi, mdd], mode="fast")
+    assert e.value.code == "plan_bad_mode"
+    for kw in ({"want": ["ldsc.h3"]}, {"skip": ["nope"]}):
+        with pytest.raises(GenorError) as e:
+            plan([bmi, mdd], **kw)
+        assert e.value.code == "plan_unknown_analysis" and "ldsc.h2" in e.value.hint
+
+
+def test_cojo_and_mtcojo_are_opt_in(loaded_pair, monkeypatch):
+    bmi, mdd = loaded_pair
+    out = plan([bmi, mdd])
+    c, m = _by(out, "cojo", "BMI_sim"), _by(out, "mtcojo", "BMI_sim", "MDD_sim")
+    assert not c["available"] and "GCTA" in c["why_not"] and c["cost"]["downloads"][0]["component"] == "cojo clump-eur"
+    assert m["command"].startswith("genor cojo mt --target") and "Conditional" in c["adds_to_report"]
+    assert "COJO" in m["adds_to_report"] or "mtCOJO" in m["adds_to_report"]
+    assert not c["selected"] and not m["selected"]
+    a = plan([bmi, mdd], mode="automatic")
+    assert {"cojo", "mtcojo"} <= {r["analysis"] for r in a["available_on_request"]}
+
+    monkeypatch.setattr(refdata, "is_installed", lambda name: True)
+    monkeypatch.setattr(backends, "find", lambda name: Path("/usr/bin/true"))
+    a = plan([bmi, mdd], mode="automatic")
+    assert _by(a, "cojo", "BMI_sim")["available"] and not _by(a, "cojo", "BMI_sim")["selected"]
+    assert not _by(a, "mtcojo", "BMI_sim", "MDD_sim")["selected"]

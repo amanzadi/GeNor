@@ -28,6 +28,7 @@ dependencies = [
     "pooch>=1.8",
     "matplotlib>=3.8",
     "fastmcp>=4.0",
+    "pysam>=0.24.1",
 ]
 
 [project.scripts]
@@ -63,6 +64,8 @@ cache-keys = [
     { file = "src/**/*.toml" },
     { file = "src/**/*.html" },
     { file = "src/**/*.svg" },
+    { file = "src/**/*.lock" },
+    { file = "src/**/*.R" },
     { file = "skills/**/*.md" },
     { git = { commit = true } },
 ]

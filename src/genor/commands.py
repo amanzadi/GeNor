@@ -247,15 +247,19 @@ def meta_run(traits: list[Path], out: Path, scheme: str = "ivw", trait_name: str
 
 
 def _ld_inputs(run: Run, ref: str | None, w: str | None, ancestry: str | None):
-    from genor.methods.ldsc import load_reference, refs_for
+    from genor.methods.ldsc import PANUKB, load_reference, refs_for
 
     if ref is None or w is None:  # pick by the trait's recorded ancestry; never guessed
         dr, dw = refs_for(ancestry)
         ref, w = ref or dr, w or dw
-    ld = load_reference(ref, w)
-    for name in (ref, w):
+    ld = load_reference(ref, w, ancestry)
+    for name in dict.fromkeys((ref, w)):
         run.add_refdata(name, **refdata.info_for_manifest(name))
-    run.cite("ldsc", "ldsc-ref-zenodo")
+        if refdata.entry(name).get("panels") and ancestry in PANUKB:
+            run.warn("ldscores_proxy_population", f"No {ancestry} LD scores exist in GeNor; the Pan-UKB "
+                     f"{PANUKB[ancestry]} UK Biobank LD scores stand in for them. Estimates are approximate "
+                     "where the GWAS population's LD differs.", "serious", population=PANUKB[ancestry])
+    run.cite("ldsc", *dict.fromkeys(refdata.entry(n)["citation"] for n in (ref, w)))
     return ld
 
 
@@ -270,18 +274,74 @@ def ldsc_h2(trait: Path, out: Path, *, ref: str | None = None, w: str | None = N
         ld = _ld_inputs(run, ref, w, meta.ancestry)
         res = ldsc.h2(df, meta, ld, run.warnings, pop_prev=pop_prev, intercept=intercept)
         run.summary = {"trait": meta.trait, **res}
-        if res.get("h2_liability") is not None:
-            run.cite("liability-scale")
-        if meta.trait_type == "binary" and res.get("h2_liability") is None:
-            if meta.sample_prevalence is None:
-                run.ask(f"How many cases and controls does the {meta.trait} GWAS have?", [],
-                        "Sample prevalence is needed for liability-scale h2; reload the trait "
-                        "with --n-cases/--n-controls.")
-            else:
-                run.ask(f"What is the population prevalence of {meta.trait}?", [],
-                        "Needed to convert h2 to the liability scale (--pop-prev).")
+        _liability(run, meta, res)
         (run.path("h2.json")).write_text(json.dumps(_jsonable(res), indent=2))
         run.output("h2", run.path("h2.json"))
+    return run.result()
+
+
+def _liability(run: Run, meta: TraitMeta, res: dict[str, Any]) -> None:
+    if res.get("h2_liability") is not None:
+        run.cite("liability-scale")
+    if meta.trait_type == "binary" and res.get("h2_liability") is None:
+        if meta.sample_prevalence is None:
+            run.ask(f"How many cases and controls does the {meta.trait} GWAS have?", [],
+                    "Sample prevalence is needed for liability-scale h2; reload the trait "
+                    "with --n-cases/--n-controls.")
+        else:
+            run.ask(f"What is the population prevalence of {meta.trait}?", [],
+                    "Needed to convert h2 to the liability scale (--pop-prev).")
+
+
+def _sldsc_inputs(run: Run, *names: str) -> None:
+    for name in (*names, "ldsc-weights-eur"):
+        refdata.require(name)  # before the slow reads: a missing download stops here
+        run.add_refdata(name, **refdata.info_for_manifest(name))
+    run.cite("ldsc", "s-ldsc", "ldsc-ref-zenodo")
+
+
+def ldsc_partitioned(trait: Path, out: Path, *, pop_prev: float | None = None) -> dict[str, Any]:
+    from genor.methods import ldsc
+
+    with Run("ldsc.partitioned", out, {"trait": trait, "pop_prev": pop_prev}) as run:
+        df, meta = open_trait(trait)
+        run.add_input(Path(trait) / "sumstats.parquet", "sumstats", trait=meta.trait)
+        ldsc.require_eur(meta.ancestry, "Partitioned h2 (S-LDSC, baselineLD v2.2)")
+        _sldsc_inputs(run, ldsc.BASELINE_LD, ldsc.FRQ)
+        run.cite("baselineld")
+        ld = ldsc.load_annotated(ldsc.BASELINE_LD)
+        ov, m_tot = ldsc.overlap_matrix(refdata.ldscore_prefix(ldsc.BASELINE_LD), refdata.ldscore_prefix(ldsc.FRQ))
+        tab, res = ldsc.partitioned(df, meta, ld, ov, m_tot, run.warnings, pop_prev=pop_prev)
+        tab.to_csv(run.path("partitioned.tsv"), sep="\t", index=False)
+        run.output("table", run.path("partitioned.tsv"))
+        top = tab.drop(index=0).nsmallest(10, "Enrichment_p")  # row 0 is `base` (all SNPs)
+        run.summary = {"trait": meta.trait, "model": "baselineLD v2.2", "n_categories": len(tab), **res,
+                       "top": _jsonable(top.to_dict(orient="records"))}
+        _liability(run, meta, res)
+        run.path("partitioned.json").write_text(json.dumps(_jsonable(run.summary), indent=2))
+        run.output("summary", run.path("partitioned.json"))
+    return run.result()
+
+
+def ldsc_cts(trait: Path, out: Path, *, cts_ref: Path) -> dict[str, Any]:
+    from genor.methods import ldsc
+
+    with Run("ldsc.cts", out, {"trait": trait, "cts_ref": cts_ref}) as run:
+        df, meta = open_trait(trait)
+        run.add_input(Path(trait) / "sumstats.parquet", "sumstats", trait=meta.trait)
+        if not Path(cts_ref).is_file():
+            raise GenorError(f"No .ldcts file at {cts_ref}", code="cts_ref_missing",
+                             hint="Pass the .ldcts file of a cell-type LD score set (genor sumstats sources ldsc-seg says where "
+                                  "to get them).")
+        run.add_input(Path(cts_ref), "ldcts")
+        ldsc.require_eur(meta.ancestry, "Cell-type enrichment (LDSC-SEG, baseline v1.2)")
+        _sldsc_inputs(run, ldsc.BASELINE)
+        run.cite("ldsc-seg")
+        tab = ldsc.cts(df, meta, ldsc.load_annotated(ldsc.BASELINE), Path(cts_ref), run.warnings)
+        tab.to_csv(run.path("cell_types.tsv"), sep="\t", index=False)
+        run.output("table", run.path("cell_types.tsv"))
+        run.summary = {"trait": meta.trait, "n_tested": len(tab),
+                       "bonferroni_p": 0.05 / len(tab), "top": _jsonable(tab.head(10).to_dict(orient="records"))}
     return run.result()
 
 
@@ -337,6 +397,173 @@ def clump_run(trait: Path, out: Path, *, mode: str = "plink", preset: str = "loc
              "p": r["p_value"]} for _, r in top.iterrows()]}
         run.next_steps = ["genor finemap abf <trait> --lead <variant>",
                           f"genor lookup genes --region chr:start-end --build {meta.build or 'GRCh37'}"]
+    return run.result()
+
+
+# ============================================================== COJO, mtCOJO
+
+
+def _record_gcta(run: Run, info: dict[str, Any]) -> None:
+    p = backends.find("gcta")
+    run.add_backend("gcta", path=p, version=backends._version("gcta", p))
+    run.add_refdata(info["panel"], **refdata.info_for_manifest(info["panel"]))
+    run.cite(refdata.entry(info["panel"])["citation"])
+
+
+def cojo_run(trait: Path, out: Path, *, p: float = 5e-8, window_kb: int = 10_000, collinear: float = 0.9,
+             panel: str | None = None, region: str | None = None) -> dict[str, Any]:
+    from genor.methods.cojo import run_cojo
+
+    with Run("cojo", out, {"trait": trait, "p": p, "window_kb": window_kb, "collinear": collinear,
+                           "panel": panel, "region": region}) as run:
+        df, meta = open_trait(trait)
+        run.add_input(Path(trait) / "sumstats.parquet", "sumstats", trait=meta.trait)
+        res, info = run_cojo(df, meta, run.path("work"), run.warnings, p=p, wind_kb=window_kb,
+                             collinear=collinear, panel=panel, region=region)
+        _record_gcta(run, info)
+        run.cite("gcta-cojo")
+        res.to_csv(run.path("independent_signals.tsv"), sep="\t", index=False)
+        run.output("independent_signals", run.path("independent_signals.tsv"))
+        run.summary = {"trait": meta.trait, "trait_type": meta.trait_type, **info,
+                       "signals": [{k: r[k] for k in ("variant_id", "chromosome", "base_pair_location", "p_value",
+                                                      "bJ", "pJ")} for _, r in res.head(15).iterrows()]}
+        if meta.trait_type == "binary":
+            run.warn("cojo_binary_trait", f"{meta.trait} is binary: GCTA is given log odds ratios and N as stored "
+                     "and treats them like a quantitative trait; joint effects (bJ) are on the log-odds scale.", "info")
+        run.next_steps = ["genor finemap susie <trait> --region chr:start-end   (credible sets per signal)"]
+    return run.result()
+
+
+def mtcojo_run(target: Path, covariate: list[Path], out: Path, *, gwas_thresh: float = 5e-8,
+               clump_r2: float = 0.05, panel: str | None = None) -> dict[str, Any]:
+    from genor.methods.cojo import run_mtcojo
+
+    if not covariate:
+        raise GenorError("Give at least one --covariate trait.", code="bad_param")
+    with Run("mtcojo", out, {"target": target, "covariate": covariate, "gwas_thresh": gwas_thresh,
+                             "clump_r2": clump_r2, "panel": panel}) as run:
+        t = open_trait(target)
+        cv = [open_trait(c) for c in covariate]
+        run.add_input(Path(target) / "sumstats.parquet", "target", trait=t[1].trait)
+        for c, (_, m) in zip(covariate, cv, strict=True):
+            run.add_input(Path(c) / "sumstats.parquet", "covariate", trait=m.trait)
+        res, info = run_mtcojo(t, cv, run.path("work"), run.warnings, gwas_thresh=gwas_thresh, clump_r2=clump_r2,
+                               panel=panel)
+        _record_gcta(run, info)
+        for r in (info["ld_scores"], info["ld_weights"]):
+            run.add_refdata(r, **refdata.info_for_manifest(r))
+            run.cite(refdata.entry(r)["citation"])
+        run.cite("mtcojo")
+        res.to_csv(run.path("mtcojo.tsv.gz"), sep="\t", index=False)
+        run.output("mtcojo", run.path("mtcojo.tsv.gz"))
+        m = t[1]
+        run.summary = {"target": m.trait, "covariates": [x.trait for _, x in cv], **info}
+        name = f"{m.trait}_adj_{'_'.join(x.trait for _, x in cv)}"
+        run.next_steps = [f"genor sumstats load {run.path('mtcojo.tsv.gz')} --trait {name} --out <dir> "
+                          f"--build {m.build} --ancestry {m.ancestry} --col beta=bC --col standard_error=bC_se "
+                          "--col p_value=bC_pval   (the adjusted effects as a new trait; N and the other columns "
+                          "are read from the file)"]
+    return run.result()
+
+
+# ============================================================== Genomic SEM
+
+
+def _record_r(run: Run) -> None:
+    p = backends.require("r")
+    run.add_backend("r", path=p, version=backends._version("r", p),
+                    genomicsem_commit=backends.entry("r")["genomicsem_commit"])
+    run.cite("genomic-sem")
+
+
+def gsem_ldsc(traits: list[Path], out: Path) -> dict[str, Any]:
+    from genor.guards import check_ancestry, check_build
+    from genor.methods import gsem
+    from genor.methods.cojo import mtcojo_refs
+
+    if len(traits) < 2:
+        raise GenorError("Give at least two traits (Genomic SEM models need three or more).", code="bad_param")
+    with Run("gsem.ldsc", out, {"traits": traits}) as run:
+        loaded = [open_trait(t) for t in traits]
+        for t, (_, m) in zip(traits, loaded, strict=True):
+            run.add_input(Path(t) / "sumstats.parquet", "sumstats", trait=m.trait)
+        names = gsem.check_names([m for _, m in loaded])
+        m0 = loaded[0][1]
+        ref, wref = mtcojo_refs(m0.ancestry, "Genomic SEM")
+        for _, m in loaded[1:]:
+            check_ancestry(m.ancestry, m0.ancestry, f"the first trait {m0.trait}")
+            if m.build != m0.build:
+                check_build(m.build, m0.build, f"the first trait {m0.trait}")
+        _record_r(run)
+        ld = _ld_inputs(run, ref, wref, m0.ancestry)
+        work = run.path("work")
+        job = gsem.write_inputs(loaded, ld, ref, wref, work, run.warnings)
+        gsem.run_r("gsem_ldsc", job, work, "ldsc")
+        res = gsem.read_ldsc(work, names, job, run.warnings)
+        (work / "ldsc.rds").replace(run.path("ldsc.rds"))
+        run.output("covstruc", run.path("ldsc.rds"))
+        for key in ("S", "V", "I"):
+            res[key].to_csv(run.output(key, run.path(f"{key}.tsv")), sep="\t", index_label="")
+        for key in ("h2", "rg"):
+            res[key].to_csv(run.output(key, run.path(f"{key}.tsv")), sep="\t", index=False)
+        if (res["h2"]["scale"] == "liability").any():
+            run.cite("liability-scale")
+        run.summary = {"traits": names, "ancestry": m0.ancestry, "ld_scores": ref, "ld_weights": wref,
+                       "n_traits": len(names), "min_eigenvalue_S": res["min_eigenvalue_S"],
+                       "h2": _jsonable(res["h2"].to_dict(orient="records")),
+                       "rg": _jsonable(res["rg"].to_dict(orient="records"))}
+        run.path("gsem_ldsc.json").write_text(json.dumps(_jsonable(run.summary), indent=2))
+        run.output("summary", run.path("gsem_ldsc.json"))
+        run.next_steps = [f"genor gsem model {run.dir} --common-factor",
+                          f"genor gsem model {run.dir} --model <lavaan syntax file using {', '.join(names)}>"]
+    return run.result()
+
+
+def gsem_model(ldsc_run: Path, out: Path, *, common_factor: bool = False, model: Path | None = None,
+               estimation: str = "DWLS") -> dict[str, Any]:
+    from genor.methods import gsem
+    from genor.runs import read_manifest
+
+    if common_factor == (model is not None):
+        raise GenorError("Give either --common-factor or --model FILE.", code="bad_param")
+    if estimation not in ("DWLS", "ML"):
+        raise GenorError(f"--estimation must be DWLS or ML, not {estimation}.", code="bad_param")
+    with Run("gsem.model", out, {"ldsc_run": ldsc_run, "common_factor": common_factor, "model": model,
+                                 "estimation": estimation}) as run:
+        rds = Path(ldsc_run) / "ldsc.rds"
+        if not rds.exists() or read_manifest(ldsc_run).get("command") != "gsem.ldsc":
+            raise GenorError(f"{ldsc_run} is not a finished genor gsem ldsc run.", code="gsem_not_ldsc_run",
+                             hint="Run genor gsem ldsc TRAIT TRAIT TRAIT ... first and pass its run directory.")
+        names = json.loads((Path(ldsc_run) / "result.json").read_text())["summary"]["traits"]
+        run.add_input(rds, "gsem_ldsc")
+        text = Path(model).read_text() if model else f"F1 =~ {' + '.join(names)}"
+        if model:
+            run.add_input(model, "model")
+            gsem.check_model(text, names)
+        elif len(names) < 3:
+            raise GenorError(f"A common factor of {len(names)} traits is not identified.",
+                             code="gsem_model_not_identified", hint=gsem.R_ERRORS["only 2 variables"][1])
+        _record_r(run)
+        run.cite("lavaan")
+        work = run.path("work")
+        work.mkdir(parents=True, exist_ok=True)
+        gsem.run_r("gsem_model", {"ldsc": str(rds.resolve()), "common_factor": common_factor,
+                                  "estimation": estimation, "model": text}, work, "model")
+        par, fit = gsem.read_model(work, run.warnings)
+        par.to_csv(run.output("parameters", run.path("parameters.tsv")), sep="\t", index=False)
+        pd.DataFrame([fit]).to_csv(run.output("fit_table", run.path("fit.tsv")), sep="\t", index=False)
+        run.path("fit.json").write_text(json.dumps(_jsonable(fit), indent=2))
+        run.output("fit", run.path("fit.json"))
+        run.path("model.lavaan").write_text(text + "\n")
+        run.output("model", run.path("model.lavaan"))
+        load = par[par["op"] == "=~"]
+        run.summary = {"model": "common factor" if common_factor else "user model", "model_text": text,
+                       "estimation": estimation, "traits": names, "fit": fit,
+                       "identification": "factor variance fixed to 1 (commonfactor)" if common_factor else
+                       "GenomicSEM usermodel default (std.lv = FALSE: first loading of each factor fixed to 1 "
+                       "unless the model says otherwise)",
+                       "loadings": _jsonable(load[[c for c in ("lhs", "rhs", "est", "se", "std_est", "std_se", "p")
+                                                   if c in load]].to_dict(orient="records"))}
     return run.result()
 
 
@@ -579,7 +806,7 @@ def coloc_run(trait1: Path, trait2: Path, out: Path, *, region: str | None = Non
         d2, m2 = open_trait(trait2)
         if m1.build and m2.build and m1.build != m2.build:
             raise GenorError(f"Build mismatch ({m1.build} vs {m2.build}).", code="build_mismatch",
-                             hint="genor sumstats liftover one trait first.")
+                             hint="Run genor sumstats liftover <trait dir> --to <build> on one trait first (genor qtl fetch data are GRCh38).")
         if not (m1.build and m2.build):
             run.warn("coloc_build_unchecked", "Build unknown for at least one trait; regions are "
                      "matched by position, so make sure both are on the same build.", "serious")
@@ -903,14 +1130,46 @@ def example_sha256() -> set[str]:
     return out
 
 
+def _read_loci(run: Run, loci: Path, build: str | None) -> tuple[pd.DataFrame, str, Path | None]:
+    """index_variants.tsv of a clump run (smallest p first), its genome build and the clumped trait directory."""
+    from genor.guards import norm_build
+    from genor.runs import read_manifest
+
+    tsv = Path(loci) / "index_variants.tsv" if Path(loci).is_dir() else Path(loci)
+    if not tsv.exists():
+        raise GenorError(f"{tsv} not found", code="file_not_found",
+                         hint="Pass the run directory written by genor clump run.")
+    run.add_input(tsv, "loci")
+    trait_dir = None
+    if (tsv.parent / "manifest.json").exists():  # build and provenance from the clumped trait
+        for i in read_manifest(tsv.parent).get("inputs", []):
+            meta_p = Path(i["path"]).parent / "sumstats.json"
+            if meta_p.exists():
+                trait_dir = meta_p.parent
+                tm = json.loads(meta_p.read_text())
+                build = build or tm.get("build")
+                if tm.get("source_sha256") in example_sha256():
+                    run.warn("simulated_data", "These loci come from GeNor's simulated example GWAS. "
+                             "The variants sit at real positions, so real genes are returned, but the "
+                             "genes, network and enrichments carry no biological meaning.", "serious")
+    b = norm_build(build) if build else None
+    if b is None:
+        raise NeedsUserDecision("Genome build of the loci is unknown.",
+                                "Which genome build are the loci on?", ["GRCh37", "GRCh38"])
+    idx = pd.read_csv(tsv, sep="\t")
+    need = {"chromosome", "base_pair_location"} - set(idx.columns)
+    if need:
+        raise GenorError(f"{tsv} lacks columns: {', '.join(sorted(need))}", code="bad_param",
+                         hint="Pass the index_variants.tsv written by genor clump run.")
+    return (idx.sort_values("p_value") if "p_value" in idx else idx), b, trait_dir
+
+
 def genes_run(out: Path, *, loci: Path | None = None, gene: list[str] | None = None,
               genes_file: Path | None = None, build: str | None = None, top: int = 50,
               window_kb: int = 500, required_score: int = 700, sources: list[str] | None = None,
               background: Path | None = None) -> dict[str, Any]:
-    from genor.guards import norm_build
     from genor.lookup import services as S
     from genor.methods import genes as G
-    from genor.runs import read_manifest
 
     symbols = list(gene or []) + (Path(genes_file).read_text().split() if genes_file else [])
     if bool(loci) == bool(symbols):
@@ -922,32 +1181,8 @@ def genes_run(out: Path, *, loci: Path | None = None, gene: list[str] | None = N
                             "window_kb": window_kb, "required_score": required_score, "sources": sources,
                             "background": background}) as run:
         if loci:
-            tsv = Path(loci) / "index_variants.tsv" if Path(loci).is_dir() else Path(loci)
-            if not tsv.exists():
-                raise GenorError(f"{tsv} not found", code="file_not_found",
-                                 hint="Pass the run directory written by genor clump run.")
-            run.add_input(tsv, "loci")
-            if (tsv.parent / "manifest.json").exists():  # build and provenance from the clumped trait
-                for i in read_manifest(tsv.parent).get("inputs", []):
-                    meta_p = Path(i["path"]).parent / "sumstats.json"
-                    if meta_p.exists():
-                        tm = json.loads(meta_p.read_text())
-                        build = build or tm.get("build")
-                        if tm.get("source_sha256") in example_sha256():
-                            run.warn("simulated_data", "These loci come from GeNor's simulated example GWAS. "
-                                     "The variants sit at real positions, so real genes are returned, but the "
-                                     "genes, network and enrichments carry no biological meaning.", "serious")
-            b = norm_build(build) if build else None
-            if b is None:
-                raise NeedsUserDecision("Genome build of the loci is unknown.",
-                                        "Which genome build are the loci on?", ["GRCh37", "GRCh38"])
-            idx = pd.read_csv(tsv, sep="\t")
-            need = {"chromosome", "base_pair_location"} - set(idx.columns)
-            if need:
-                raise GenorError(f"{tsv} lacks columns: {', '.join(sorted(need))}", code="bad_param",
-                                 hint="Pass the index_variants.tsv written by genor clump run.")
-            if "p_value" in idx:
-                idx = idx.sort_values("p_value")
+            idx, b, _ = _read_loci(run, loci, build)
+            build = b
             if len(idx) > top:
                 run.warn("genes_loci_truncated", f"Only the {top} loci with the smallest p-values of "
                          f"{len(idx)} were mapped (--top).", "info")
@@ -1048,6 +1283,279 @@ def genes_run(out: Path, *, loci: Path | None = None, gene: list[str] | None = N
     return run.result()
 
 
+def _region38(run: Run, region: str, build: str | None) -> tuple[str, int, int]:
+    """chrom, start, end of a region on the stated build, lifted to GRCh38 (the eQTL Catalogue's) if needed."""
+    from genor.lookup import qtl
+    from genor.methods.coloc import parse_region
+
+    c, a, z = parse_region(region)
+    got = qtl.to_grch38(c, a, z, build)
+    if got != (c, a, z):
+        run.add_refdata("chain-hg19-to-hg38", **refdata.info_for_manifest("chain-hg19-to-hg38"))
+        run.cite("liftover")
+        run.warn("qtl_region_lifted", f"The region was lifted from GRCh37 to {got[0]}:{got[1]}-{got[2]} (GRCh38).", "info")
+    return got
+
+
+def qtl_fetch(out: Path, *, dataset: str, gene: str, region: str, build: str | None = None,
+              ancestry: str | None = None) -> dict[str, Any]:
+    """One gene's cis-eQTL summary statistics in a region as a loaded trait directory, ready for coloc."""
+    from genor.lookup import qtl
+    from genor.sumstats.qc import run_qc
+
+    with Run("qtl.fetch", out, {"dataset": dataset, "gene": gene, "region": region, "build": build,
+                                "ancestry": ancestry}) as run:
+        if not ancestry:
+            raise NeedsUserDecision("The eQTL Catalogue table does not state the ancestry of a dataset's samples.",
+                                    "What is the genetic ancestry of this dataset's samples (see the study's "
+                                    "paper)?", ["EUR", "EAS", "AFR", "AMR", "SAS", "multi"])
+        ds = qtl.dataset(dataset)
+        c, a, z = _region38(run, region, build)
+        df = qtl.region(dataset, c, a, z, gene=gene)
+        if df.empty:
+            raise GenorError(f"No rows for {gene} in {dataset} at {c}:{a}-{z}.", code="qtl_gene_not_in_region",
+                             hint="The gene's cis window must overlap the region. Check the gene and the region's "
+                                  "build, or try another dataset (genor lookup qtl-datasets).")
+        if df["molecular_trait_id"].nunique() > 1:
+            raise GenorError(f"{dataset} has {df['molecular_trait_id'].nunique()} molecular traits for {gene} "
+                             f"(quantification method {ds['quant_method']}), so it is not one trait.",
+                             code="qtl_not_gene_level", hint="Use a gene-level dataset: genor lookup qtl-datasets --method ge")
+        run.cite("eqtl-catalogue")
+        run.inputs.append({"role": "qtl_dataset", "path": ds["url"], **_jsonable({k: ds[k] for k in (
+            "dataset_id", "study", "tissue", "condition", "quant_method", "sample_size")})})
+        gene_id = str(df["gene_id"].iloc[0])
+        f = run.output("rows", run.path("qtl_rows.tsv"))
+        df.to_csv(f, sep="\t", index=False)
+        trait = f"{ds['study']}_{ds['sample_group']}_{gene}"
+        df, meta, _ = load(f, trait, run.dir, build="GRCh38", ancestry=ancestry, w=run.warnings)
+        clean, report, _ = run_qc(df, "GRCh38", w=run.warnings)
+        meta.qc = report
+        meta.source = ds["url"]
+        save_trait(clean, meta, run.dir)
+        run.output("sumstats", run.dir / "sumstats.parquet")
+        run.output("trait_meta", run.dir / "sumstats.json")
+        run.meta = {"trait": asdict(meta)}
+        if len(clean) < 100:
+            run.warn("qtl_few_variants", f"Only {len(clean)} variants remain in {c}:{a}-{z}; colocalisation needs "
+                     "the region to hold the GWAS locus.", "warning")
+        run.summary = {"trait": trait, "dataset": dataset, "study": ds["study"], "tissue": ds["tissue"],
+                       "condition": ds["condition"], "quant_method": ds["quant_method"],
+                       "sample_size": ds["sample_size"], "gene": gene, "gene_id": gene_id,
+                       "region_grch38": f"{c}:{a}-{z}", "build": "GRCh38", "ancestry": meta.ancestry,
+                       "n_variants": report["n_output"], "n": meta.n, "qc": report}
+        run.next_steps = [f"genor coloc abf <GWAS trait dir> {run.dir} --region {c}:{a}-{z}  (same build: "
+                          "genor sumstats liftover one trait first)"]
+    return run.result()
+
+
+def _l2g(prefix: str, a1: str, a2: str) -> dict[str, tuple[float, str, str, str]]:
+    """Best Open Targets L2G score per gene (Ensembl ID -> score, symbol, study, trait) over the credible sets of
+    a variant. The Open Targets ID needs REF_ALT, which the GWAS file does not say, so both orders are tried."""
+    from genor.lookup import services as S
+
+    for ref, alt in ((a1, a2), (a2, a1)):
+        try:
+            v = S.ot_variant_credible_sets(f"{prefix}_{ref}_{alt}", n=25)
+        except GenorError as e:
+            if e.code != "not_found":
+                raise
+            continue
+        best: dict[str, tuple[float, str, str, str]] = {}
+        for cs in v["credibleSets"]["rows"]:
+            for p in cs["l2GPredictions"]["rows"]:
+                if p["target"]["id"] not in best or p["score"] > best[p["target"]["id"]][0]:
+                    best[p["target"]["id"]] = (p["score"], p["target"]["approvedSymbol"], cs["study"]["id"],
+                                               cs["study"]["traitFromSource"])
+        return best
+    return {}
+
+
+def genes_map(out: Path, *, loci: Path, finemap: list[Path] | None = None, qtl_dataset: list[str] | None = None,
+              build: str | None = None, top: int = 50, window_kb: int = 500, qtl_p: float = 1e-5) -> dict[str, Any]:
+    """Per locus and gene: which evidence types support it (nearest gene, coding consequence, Open Targets L2G,
+    eQTL), for the candidate variants of the locus."""
+    from genor.lookup import qtl
+    from genor.lookup import services as S
+    from genor.methods import genes as G
+    from genor.runs import read_manifest
+    from genor.sumstats.harmonise import harmonise
+
+    if window_kb > 2500:
+        raise GenorError("--window-kb is limited to 2500 (Ensembl regions up to 5 Mb).", code="bad_param")
+    finemap, qtl_dataset = list(finemap or []), list(qtl_dataset or [])
+    with Run("genes.map", out, {"loci": loci, "finemap": finemap, "qtl_dataset": qtl_dataset, "build": build,
+                                "top": top, "window_kb": window_kb, "qtl_p": qtl_p}) as run:
+        idx, b, trait_dir = _read_loci(run, loci, build)
+        if "variant_id" not in idx or trait_dir is None:
+            raise GenorError("The loci need a variant_id column and the clump run's manifest (to find its trait).",
+                             code="bad_param", hint="Pass the run directory written by genor clump run on a loaded trait.")
+        fms = []
+        for d in finemap:
+            m = read_manifest(d)
+            if m["command"] not in ("finemap.susie", "finemap.abf"):
+                raise GenorError(f"{d} is a {m['command']} run, not a fine-mapping run.", code="bad_param",
+                                 hint="Pass directories written by genor finemap susie or genor finemap abf.")
+            if {Path(i["path"]).parent for i in m["inputs"]} != {trait_dir.resolve()}:
+                raise GenorError(f"{d} was fine-mapped on a different trait than the loci.", code="finemap_trait_mismatch",
+                                 hint="Fine-map the clumped trait, so the variant IDs match.")
+            run.add_input(Path(d) / "manifest.json", "finemap")
+            fms.append((Path(d), m))
+        if len(idx) > top:
+            run.warn("genes_loci_truncated", f"Only the {top} loci with the smallest p-values of {len(idx)} were "
+                     "mapped (--top).", "info")
+        idx = idx.head(top)
+        cap = 10  # variants per locus sent to Open Targets and the eQTL files
+        cands, sources = {}, {}
+        for k, r in idx.iterrows():
+            cands[k], sources[k] = G.candidates(r, fms)
+        if any(len(c) > cap for c in cands.values()):
+            run.warn("genes_map_variants_capped", f"Open Targets and eQTL lookups used the {cap} candidate variants "
+                     "with the highest posterior of each locus; consequences use the same variants.", "info")
+        cands = {k: c.head(cap) for k, c in cands.items()}
+        allc = pd.concat(cands.values(), keys=cands.keys(), names=["locus_row"]).reset_index(level=0)
+        gw = pd.read_parquet(Path(trait_dir) / "sumstats.parquet", filters=[("variant_id", "in", list(allc["variant_id"]))])
+        gw = gw.drop_duplicates("variant_id").set_index("variant_id")
+        allc = allc.join(gw[[c for c in ("effect_allele", "other_allele", "beta", "effect_allele_frequency") if c in gw]],
+                         on="variant_id")
+        if b == "GRCh37":
+            run.add_refdata("chain-hg19-to-hg38", **refdata.info_for_manifest("chain-hg19-to-hg38"))
+            run.cite("liftover")
+            allc["chr38"], allc["pos38"] = qtl.lift38(allc["chromosome"], allc["base_pair_location"])
+            n_un = int(allc["pos38"].isna().sum())
+            run.warn("genes_map_lifted", "Candidate positions were lifted from GRCh37 to GRCh38 for Open Targets and the "
+                     "eQTL files.", "info")
+            if n_un:
+                run.warn("genes_map_unliftable", f"{n_un} candidate variants do not lift to GRCh38 and were left out of the "
+                         "Open Targets and eQTL lookups.", "warning")
+        else:
+            allc["chr38"], allc["pos38"] = allc["chromosome"].astype(str), allc["base_pair_location"]
+        fails: dict[str, list[str]] = {}
+
+        def fail(service: str, locus: str, err: GenorError) -> None:
+            fails.setdefault(service, []).append(f"{locus}: {err.code}")
+
+        rows: list[dict[str, Any]] = []
+        n_unaligned = 0
+        for k, r in idx.iterrows():
+            locus = str(r["variant_id"])
+            cand = allc[allc["locus_row"] == k]
+            ev: dict[str, dict[str, Any]] = {}  # Ensembl gene ID -> columns
+
+            def gene(gid: str, symbol: str | None, ev: dict[str, dict[str, Any]] = ev) -> dict[str, Any]:
+                g = ev.setdefault(gid, {"gene_id": gid, "gene": None})
+                g["gene"] = g["gene"] or symbol
+                return g
+
+            try:
+                near = G.nearest_genes(idx.loc[[k]], b, window_kb).iloc[0]
+                if near["gene_id"]:
+                    gene(near["gene_id"], near["gene"]).update(nearest=True, distance_bp=int(near["distance_bp"]))
+            except GenorError as e:
+                fail("Ensembl (genes in window)", locus, e)
+            rsids = [v for v in cand["variant_id"] if str(v).startswith("rs")]
+            if rsids:
+                try:
+                    vep = S.vep(rsids, b)
+                    syms = {g["gene_id"]: g["symbol"] for v in vep for g in v["gene_consequences"]}
+                    for gid, (term, rs) in G.coding_consequence(vep).items():
+                        gene(gid, syms.get(gid)).update(coding_consequence=term, coding_variant=rs)
+                except GenorError as e:
+                    fail("Ensembl VEP", locus, e)
+            for _, v in cand.dropna(subset=["pos38", "effect_allele", "other_allele"]).iterrows():
+                try:
+                    best = _l2g(f"{'X' if v['chr38'] == '23' else v['chr38']}_{int(v['pos38'])}", v["other_allele"],
+                                v["effect_allele"])
+                except GenorError as e:
+                    fail("Open Targets", locus, e)
+                    break  # the service is down or rejecting: do not repeat for every variant
+                for gid, (score, symbol, study, trait) in best.items():
+                    g = gene(gid, symbol)
+                    if score > g.get("l2g_score", -1):
+                        g.update(l2g_score=score, l2g_study=study, l2g_trait=trait)
+            for ds in qtl_dataset:
+                hits = []
+                for _, v in cand.dropna(subset=["pos38"]).iterrows():
+                    try:
+                        q = qtl.region(ds, v["chr38"], int(v["pos38"]), int(v["pos38"]))
+                    except GenorError as e:
+                        fail(f"eQTL Catalogue {ds}", locus, e)
+                        break
+                    hits.append((v, q[q["p_value"] < qtl_p]))
+                for gid in {x for _, q in hits for x in q["gene_id"]}:
+                    best = None
+                    for v, q in hits:
+                        qg = q[q["gene_id"] == gid].sort_values("p_value")  # harmonise keeps one row per variant
+                        if len(qg):
+                            gv = v.to_frame().T.infer_objects().assign(base_pair_location=v["pos38"])
+                            h, rep = harmonise(gv, qg)
+                            n_unaligned += rep["n_shared"] - rep["n_kept"]
+                            if len(h) and (best is None or h["p_value"].iloc[0] < best[0]):
+                                x = h.iloc[0]
+                                best = (float(x["p_value"]), x["variant_id_x"],
+                                        "same" if (x["beta_x"] > 0) == (x["beta_y"] > 0) else "opposite")
+                    if best:
+                        g = gene(gid, None)
+                        g.setdefault("eqtl", []).append((ds, *best))
+            for g in ev.values():
+                e = sorted(g.pop("eqtl", []), key=lambda t: t[1])
+                if e:
+                    g.update(eqtl_best_p=e[0][1], eqtl_best_dataset=e[0][0], eqtl_best_variant=e[0][2],
+                             eqtl_direction=e[0][3],
+                             eqtl_datasets="; ".join(f"{d} p={p:.2g} {dr}" for d, p, _, dr in e))
+                g["n_evidence"] = sum(bool(x) for x in (g.get("nearest"), g.get("coding_consequence"),
+                                                        g.get("l2g_score") is not None, e))
+                rows.append({"locus": locus, "chromosome": r["chromosome"], "base_pair_location": r["base_pair_location"],
+                             "candidate_source": sources[k], "n_candidates": len(cands[k]), **g})
+        tab = pd.DataFrame(rows, columns=["locus", "chromosome", "base_pair_location", "candidate_source", "n_candidates",
+                                          "gene", "gene_id", "n_evidence", "nearest", "distance_bp", "coding_consequence",
+                                          "coding_variant", "l2g_score", "l2g_study", "l2g_trait", "eqtl_best_p",
+                                          "eqtl_best_dataset", "eqtl_best_variant", "eqtl_direction", "eqtl_datasets"])
+        order = {str(v): i for i, v in enumerate(idx["variant_id"])}
+        tab = tab.sort_values(["locus", "n_evidence"], key=lambda c: c.map(order) if c.name == "locus" else -c, kind="stable")
+        if tab["gene"].isna().any():  # eQTL- and L2G-only genes: names from Ensembl
+            try:
+                names = {g["gene_id"]: g["symbol"] for g in S.gene_lookup(ids=list(tab.loc[tab["gene"].isna(), "gene_id"].unique()))}
+                tab["gene"] = tab["gene"].fillna(tab["gene_id"].map(names))
+            except GenorError as e:
+                fail("Ensembl (gene names)", "all loci", e)
+        tab["nearest"] = tab["nearest"].fillna(False).astype(bool)
+        tab["distance_bp"] = tab["distance_bp"].astype("Int64")
+        tab.to_csv(run.output("gene_map", run.path("gene_map.tsv")), sep="\t", index=False)
+        run.cite("ensembl", "ensembl-vep", "opentargets")
+        if qtl_dataset:
+            run.cite("eqtl-catalogue")
+        for service, errs in fails.items():
+            run.warn("genes_map_lookup_failed", f"{service} could not be queried ({len(errs)} failure"
+                     f"{'' if len(errs) == 1 else 's'}, first: {errs[0]}). Evidence from it is missing or partial for "
+                     "those loci; rerun later.", "warning", service=service)
+        if n_unaligned:
+            run.warn("genes_map_eqtl_unaligned", f"{n_unaligned} eQTL rows could not be aligned to the GWAS effect "
+                     "allele (palindromic with an ambiguous frequency, or incompatible alleles) and were left out.",
+                     "warning")
+        run.warn("nearest_gene_mapping", "The nearest protein-coding gene to the index variant is a hypothesis, "
+                 "not the causal gene.", "info")
+        run.warn("genes_map_l2g_any_trait", "Open Targets L2G scores come from credible sets of any study at these "
+                 "variants (l2g_study, l2g_trait), not necessarily your trait; each is a model score, not a "
+                 "probability that the gene is causal.", "info")
+        if qtl_dataset:
+            run.warn("genes_map_eqtl_not_colocalisation", "An eQTL at a candidate variant shows that the variant "
+                     "regulates the gene, not that the GWAS and eQTL signals share a causal variant. Test that with "
+                     "genor qtl fetch, then genor coloc.", "info")
+        genes_of = {str(v): g for v, g in tab.groupby("locus", sort=False)}
+        run.summary = {
+            "build": b, "n_loci": len(idx), "window_kb": window_kb, "qtl_p": qtl_p if qtl_dataset else None,
+            "qtl_datasets": qtl_dataset, "n_gene_rows": len(tab), "candidate_sources": dict(pd.Series(sources).value_counts()),
+            "lookup_failures": {s: len(e) for s, e in fails.items()},
+            "loci": [{"locus": str(r["variant_id"]), "candidate_source": sources[k], "n_candidates": len(cands[k]),
+                      "n_genes": len(genes_of.get(str(r["variant_id"]), [])),
+                      "top": [{"gene": g["gene"], "n_evidence": int(g["n_evidence"])} for _, g in
+                              genes_of.get(str(r["variant_id"]), tab.iloc[:0]).head(3).iterrows()]}
+                     for k, r in idx.iterrows()]}
+        run.next_steps = ["genor qtl fetch --dataset <id> --gene <gene> --region <chr:start-end> --build <b> --ancestry <a>, "
+                          "then genor coloc abf <GWAS trait> <that trait>"]
+    return run.result()
+
+
 # ============================================================== reports & misc
 
 
@@ -1078,9 +1586,10 @@ def guidance(topic: str | None = None) -> dict[str, Any]:
     return skills.guidance(topic)
 
 
-def plan(paths: list[Path]) -> dict[str, Any]:
+def plan(paths: list[Path], mode: str | None = None, want: list[str] | None = None,
+         skip: list[str] | None = None) -> dict[str, Any]:
     """What can be run on these loaded traits, what is blocked and why, and what to ask the user.
     Runs no analysis and downloads nothing (see genor.planning)."""
     from genor.planning import plan as p
 
-    return p(paths)
+    return p(paths, mode, want, skip)

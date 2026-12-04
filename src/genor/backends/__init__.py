@@ -7,16 +7,22 @@ Resolution order for a backend:
 1. a path the user registered with ``genor backend add <name> <path>``
 2. a binary GeNor downloaded earlier into its data dir
 3. the executable on ``PATH``
+
+The ``r`` backend (mode ``conda``) is different: GeNor's own R, which ``genor setup r`` builds with a pinned
+micromamba from a locked package list inside the GeNor home. Neither a system R nor a registered one is used.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import platform
 import shutil
 import stat
 import subprocess
+import tarfile
+import tempfile
 import tomllib
 import zipfile
 from importlib import resources
@@ -107,6 +113,8 @@ def _platform_entry(e: dict[str, Any]) -> dict[str, Any] | None:
 
 def find(name: str) -> Path | None:
     e = entry(name)
+    if e["mode"] == "conda":
+        return r_paths()[0] / "bin" / e["executable"] if _r_record(e) else None
     if e["mode"] == "python":
         import importlib.util
 
@@ -131,6 +139,10 @@ def _version(name: str, path: Path) -> str | None:
             return version(e["module"])
         except PackageNotFoundError:
             return None
+    if e["mode"] == "conda":
+        m = _r_record(e)
+        return f"{m['r_version']}; lavaan {m['lavaan_version']}; GenomicSEM {m['genomicsem_version']} @ " \
+               f"{m['genomicsem_commit'][:7]}" if m else None
     args = e.get("version_args")
     if not args:
         return None
@@ -138,8 +150,8 @@ def _version(name: str, path: Path) -> str | None:
         r = subprocess.run([str(path), *args], capture_output=True, text=True, timeout=20)
         text = (r.stdout or r.stderr).strip().splitlines()
         for line in text:
-            if line.strip():
-                return line.strip()[:120]
+            if any(ch.isdigit() for ch in line):  # GCTA opens with a banner of asterisks and its name
+                return line.strip("* \t")[:120]
     except (OSError, subprocess.SubprocessError):
         return None
     return None
@@ -165,6 +177,8 @@ def install(name: str) -> dict[str, Any]:
     import pooch
 
     e = entry(name)
+    if e["mode"] == "conda":
+        return _install_r(e)
     if e["mode"] != "download":
         raise GenorError(f"'{name}' cannot be downloaded by GeNor ({e['licence']}).",
                          code="not_downloadable", hint=e.get("install"))
@@ -176,6 +190,11 @@ def install(name: str) -> dict[str, Any]:
     dest.mkdir(parents=True, exist_ok=True)
     archive = Path(pooch.retrieve(pe["url"], known_hash=f"sha256:{pe['sha256']}", path=dest,
                                   fname=Path(pe["url"]).name, progressbar=False))
+    if "member" not in pe:  # a bare executable, not an archive (micromamba)
+        exe = dest / e["executable"]
+        archive.replace(exe)
+        exe.chmod(0o755)
+        return {"name": name, "path": str(exe), "version": _version(name, exe)}
     with zipfile.ZipFile(archive) as zf:
         zf.extractall(dest / "unpacked")
     member = pe["member"]
@@ -223,9 +242,8 @@ def status() -> list[dict[str, Any]]:
 
 
 def run(name: str, args: list[str], cwd: Path | None = None, log: Path | None = None,
-        timeout: int | None = None) -> subprocess.CompletedProcess[str]:
+        timeout: int | None = None, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
     exe = require(name)
-    env = dict(os.environ)
     r = subprocess.run([str(exe), *args], cwd=cwd, capture_output=True, text=True,
                        timeout=timeout, env=env)
     if log:
@@ -235,3 +253,96 @@ def run(name: str, args: list[str], cwd: Path | None = None, log: Path | None = 
         raise GenorError(f"{name} exited with code {r.returncode}", code="backend_failed",
                          hint="\n".join(tail), log=str(log) if log else None)
     return r
+
+
+# ---------------------------------------------------------------- GeNor's private R
+
+
+def r_paths() -> tuple[Path, Path]:
+    """The R environment and micromamba's root prefix (its package cache), next to ``bin_dir()``. R cannot
+    run from a path with spaces, so where the data directory has one (macOS: Application Support) they go
+    in GeNor's cache directory instead (macOS: ~/Library/Caches/genor)."""
+    d = bin_dir().parent / "r"
+    if " " in str(d):
+        from platformdirs import user_cache_dir
+
+        d = Path(user_cache_dir("genor")) / "r"
+    return d / "env", d / "mamba"
+
+
+def _r_lock(e: dict[str, Any]) -> tuple[str, str]:
+    text = resources.files("genor.backends").joinpath("r_env", _platform_entry(e)["lock"]).read_text()
+    return text, hashlib.sha256(text.encode()).hexdigest()
+
+
+def _r_record(e: dict[str, Any]) -> dict[str, Any] | None:
+    """What a finished install writes last. Missing (failed or partial install) or made from another lock or
+    GenomicSEM commit (GeNor was upgraded): the environment is not used."""
+    if not _platform_entry(e):
+        return None
+    try:
+        m = json.loads((r_paths()[0] / "genor-r.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return m if (m.get("lock_sha256"), m.get("genomicsem_commit")) == (_r_lock(e)[1], e["genomicsem_commit"]) else None
+
+
+def r_env(**extra: str) -> dict[str, str]:
+    """The environment without conda/mamba settings and with no user R library, profile or environ file:
+    none of the user's R or conda configuration can reach the private R."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CONDA", "MAMBA", "R_", "_CE_"))}
+    none = str(r_paths()[0] / "no-user-files")  # never created
+    return {**env, "R_LIBS_USER": none, "R_PROFILE_USER": none, "R_ENVIRON_USER": none, **extra}
+
+
+def _install_r(e: dict[str, Any]) -> dict[str, Any]:
+    """Build the R environment from the platform's lock file (every package checked against its sha256 by
+    micromamba), then install the pinned GenomicSEM source into it without touching CRAN."""
+    if p := find("r"):
+        return {"name": "r", "path": str(p), "version": _version("r", p)}
+    pe = _platform_entry(e)
+    if not pe:
+        raise GenorError(f"GeNor's private R is not built for {platform_key()}.", code="no_platform_build",
+                         hint="It exists for linux-x86_64 and darwin-arm64 only.")
+    import pooch
+
+    prefix, root = r_paths()
+    if " " in str(prefix):
+        raise GenorError(f"R cannot be installed in {prefix}: the path has a space.", code="r_path_has_space",
+                         hint="Set GENOR_HOME (or GENOR_DATA_DIR) to a directory whose path has no spaces.")
+    _downloaded("micromamba") or install("micromamba")
+    shutil.rmtree(prefix, ignore_errors=True)  # a leftover without the completion record is never reused
+    root.mkdir(parents=True, exist_ok=True)
+    lock_text, lock_sha = _r_lock(e)
+    (lock := root / pe["lock"]).write_text(lock_text)
+    env = r_env(HOME=str(root), MAMBA_ROOT_PREFIX=str(root))  # micromamba writes nothing outside root
+    mm = ["-r", str(root), "-p", str(prefix)]
+    logs = root.parent
+    run("micromamba", ["create", "-y", "--no-rc", *mm, "-f", str(lock)], env=env, log=logs / "micromamba.log")
+    commit = e["genomicsem_commit"]
+    src = Path(pooch.retrieve(e["genomicsem_url"], known_hash=f"sha256:{e['genomicsem_sha256']}", path=root,
+                              fname=f"GenomicSEM-{commit}.tar.gz", progressbar=False))
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        with tarfile.open(src) as tf:  # content pinned by its sha256
+            tf.extractall(tmp, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
+        pkg = Path(tmp) / f"GenomicSEM-{commit}"
+        # simsalapar is in DESCRIPTION Imports but never imported or called, and is not on conda-forge
+        desc = pkg / "DESCRIPTION"
+        desc.write_text(desc.read_text().replace(",simsalapar", ""))
+        run("micromamba", ["run", *mm, "R", "CMD", "INSTALL", "-l",
+                           str(prefix / "lib/R/library"), str(pkg)], env=env, log=logs / "genomicsem-install.log")
+    out = run("micromamba", ["run", *mm, "Rscript", "--vanilla", "-e", "library(GenomicSEM); cat(R.version.string, "
+                             "format(packageVersion('lavaan')), format(packageVersion('GenomicSEM')), sep='\\n')"],
+              env=env, log=logs / "check.log").stdout.strip().splitlines()[-3:]
+    (prefix / "genor-r.json").write_text(json.dumps({
+        "r_version": out[0], "lavaan_version": out[1], "genomicsem_version": out[2], "genomicsem_commit": commit,
+        "lock": pe["lock"], "lock_sha256": lock_sha, "platform": platform_key()}, indent=2))
+    shutil.rmtree(root)  # package cache and downloads; the environment's files are hard links or copies
+    return {"name": "r", "path": str(find("r")), "version": _version("r", prefix)}
+
+
+def rscript(script: Path, args: list[str], cwd: Path | None = None, log: Path | None = None,
+            timeout: int | None = None) -> subprocess.CompletedProcess[str]:
+    """Run an R script in GeNor's private R (``backend_missing`` with the setup hint when it is absent)."""
+    path = f"{r_paths()[0] / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}"  # its own R first, should a script shell out
+    return run("r", ["--vanilla", str(script), *args], cwd=cwd, log=log, timeout=timeout, env=r_env(PATH=path))

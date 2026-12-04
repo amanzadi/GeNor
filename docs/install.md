@@ -10,6 +10,9 @@ uv fetches a suitable Python and GeNor's dependencies on first use. Supported pl
 macOS (x86-64 and Apple silicon). On Windows, install uv inside WSL and follow the Linux
 instructions.
 
+GeNor depends on pysam (htslib) to read the eQTL Catalogue by region; it installs from prebuilt wheels on
+these platforms (Python 3.11 to 3.14), so no compiler is needed.
+
 Until GeNor is on PyPI, replace `genor` in `uvx genor ...` with
 `--from git+https://github.com/amanzadi/GeNor genor`, e.g.
 `uvx --from git+https://github.com/amanzadi/GeNor genor doctor`.
@@ -136,7 +139,9 @@ genor --help
 | Tissue expression in the report | `genor setup genes --yes` | GTEx v8 median TPM, 6.6 MB |
 | condFDR / conjFDR | run GeNor on Python 3.13 with the pleioFDR port (below) | 262 MB template + 2.4 GB reference, ~12 GB RAM |
 | MAGMA | download from https://cncr.nl/research/magma/, then `genor backend add magma /path/to/magma` | licence forbids bundling |
-| COJO, SMR binaries | `genor backend install gcta` / `smr` | commands that drive them are on the roadmap (SMR/HEIDI is on hold) |
+| COJO, mtCOJO | `genor setup cojo --yes` (GCTA, 4 MB on macOS arm64, 95 MB on Linux; also needs a clump panel, and mtCOJO the LDSC scores) | `genor cojo run`, `genor cojo mt` |
+| Genomic SEM | `genor setup r --yes` (GeNor's own private R with GenomicSEM: 295 MB download on macOS arm64, 335 MB on Linux, about 1.1 GB on disk; no system R used; also needs the LDSC scores) | `genor gsem ldsc`, `genor gsem model` |
+| SMR binary | `genor backend install smr` | the command that drives it is on hold (see the roadmap) |
 
 pleioFDR (Python port, pinned commit):
 

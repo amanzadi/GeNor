@@ -196,6 +196,7 @@ incompatible alleles; build or ID mismatch), `chromosome_not_in_panel` (e.g. chr
   intervention, a drug, or a change in adulthood. Do not translate it into clinical advice.
 - A null MR result with weak instruments or a small outcome GWAS is not evidence of no effect.
 - Results do not transfer across ancestries without testing.
+- To ask what the effect on a trait is after adjusting for another (mtCOJO, which uses GSMR), use `genor cojo mt` (`fine-mapping` skill).
 - Not in GeNor yet: MR-PRESSO, multivariable MR, LD proxies, Steiger filtering of SNPs (only the
   directionality test is run), MR-RAPS, CAUSE, radial MR, SMR/HEIDI with QTLs. Do not claim
   these were done.

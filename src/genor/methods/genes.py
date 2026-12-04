@@ -16,6 +16,7 @@ import pandas as pd
 
 from genor.errors import GenorError
 from genor.lookup import services as S
+from genor.methods.coloc import credible_set, parse_region
 
 
 def _distance(gene: dict[str, Any], pos: int) -> int:
@@ -122,3 +123,51 @@ def hpa_cell_types(tsv: Path, genes: pd.DataFrame) -> pd.DataFrame:
     res = pd.DataFrame(out).T.rename_axis("gene") if out else pd.DataFrame(columns=wide.columns).rename_axis("gene")
     res.attrs["unit"] = unit
     return res
+
+
+# ----------------------------------------------------------------- gene mapping (several evidence types)
+
+# protein-coding consequences from most to least severe; synonymous and non-coding terms are not evidence here
+CODING = ("stop_gained", "frameshift_variant", "splice_acceptor_variant", "splice_donor_variant", "stop_lost",
+          "start_lost", "inframe_insertion", "inframe_deletion", "missense_variant", "protein_altering_variant")
+
+
+def candidates(locus: pd.Series, finemaps: list[tuple[Path, dict[str, Any]]]) -> tuple[pd.DataFrame, str]:
+    """Candidate causal variants of one locus, best posterior first, and where they came from: the SuSiE
+    credible sets of fine-mapping runs covering the index variant, else the ABF credible set of one that does,
+    else the index variant alone (``posterior`` is empty then)."""
+    chrom, pos = str(locus["chromosome"]), int(locus["base_pair_location"])
+    cols = ["variant_id", "chromosome", "base_pair_location", "posterior"]
+
+    def covers(m: dict[str, Any]) -> bool:
+        c, a, b = parse_region(m["summary"]["region"])
+        return c == chrom and a <= pos <= b
+
+    def susie(d: Path, m: dict[str, Any]) -> pd.DataFrame:
+        v = pd.read_csv(d / "susie_variants.tsv", sep="\t", dtype={"chromosome": str})
+        return v[v["cs"].notna()].assign(posterior=v["pip"])[cols]
+
+    def abf(d: Path, m: dict[str, Any]) -> pd.DataFrame:
+        t = pd.read_csv(d / "finemap.tsv", sep="\t", dtype={"chromosome": str})
+        ids = set(credible_set((t["PP"] / t["PP"].sum()).to_numpy(), t["variant_id"].to_numpy(),
+                               m["summary"]["credible_set_level"]))
+        return t[t["variant_id"].isin(ids)].assign(posterior=t["PP"])[cols]
+
+    for cmd, read, name in (("finemap.susie", susie, "susie"), ("finemap.abf", abf, "abf")):
+        got = [read(d, m) for d, m in finemaps if m["command"] == cmd and covers(m)]
+        got = [g for g in got if len(g)]
+        if got:
+            return pd.concat(got).drop_duplicates("variant_id").sort_values("posterior", ascending=False), name
+    return pd.DataFrame([{"variant_id": locus["variant_id"], "chromosome": chrom, "base_pair_location": pos,
+                          "posterior": None}]), "index_variant"
+
+
+def coding_consequence(vep_rows: list[dict[str, Any]]) -> dict[str, tuple[str, str]]:
+    """Ensembl gene ID -> (most severe coding consequence, rsID) over the VEP rows; genes without one are absent."""
+    best: dict[str, tuple[int, str, str]] = {}
+    for r in vep_rows:
+        for g in r["gene_consequences"]:
+            for t in g["terms"]:
+                if t in CODING and (g["gene_id"] not in best or CODING.index(t) < best[g["gene_id"]][0]):
+                    best[g["gene_id"]] = (CODING.index(t), t, r["id"])
+    return {k: (v[1], v[2]) for k, v in best.items()}

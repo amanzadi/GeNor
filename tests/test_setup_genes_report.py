@@ -45,8 +45,8 @@ def test_every_component_names_real_registry_entries():
             backends.entry(b)
         for r in c.get("refdata", []):
             assert refdata.entry(r)["hash"].startswith("sha256:")
-    assert set(doctor()["not_yet_usable"]) == {"gcta", "smr"}
-    assert "cojo" not in doctor()["blocked_until_setup"]
+    assert set(doctor()["not_yet_usable"]) == {"smr"}
+    assert "cojo" in doctor()["blocked_until_setup"]  # gcta is not installed in the test home
 
 
 def test_setup_installs_only_with_yes(monkeypatch):

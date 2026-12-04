@@ -16,7 +16,7 @@ from genor.errors import GenorError, NeedsUserDecision, Warnings
 from genor.methods import clump, ldsc
 from genor.sumstats.load import TraitMeta
 
-NEW = ["ldsc-ldscores-eas", "ldsc-weights-eas", "g1000-ieu"]
+NEW = ["ldsc-ldscores-eas", "ldsc-weights-eas", "g1000-ieu", "ldsc-panukb"]
 
 
 def _installed(name: str) -> Path:
@@ -95,10 +95,28 @@ def test_multi_population_panel_runs_plink_per_chromosome(tmp_path, monkeypatch)
 def test_ldscores_follow_recorded_ancestry():
     assert ldsc.refs_for("EUR") == ("ldsc-ldscores-eur", "ldsc-weights-eur")
     assert ldsc.refs_for("EAS") == ("ldsc-ldscores-eas", "ldsc-weights-eas")
-    for anc in ("AFR", "AMR", "SAS", "CSA"):
+    for anc in ("AFR", "AMR", "SAS"):
+        assert ldsc.refs_for(anc) == ("ldsc-panukb", "ldsc-panukb")
+    for anc in ("CSA", "MID"):
         with pytest.raises(GenorError) as e:
             ldsc.refs_for(anc)
-        assert e.value.code == "no_ldscores_for_ancestry" and "ldsc-eas" in e.value.hint
+        assert e.value.code == "no_ldscores_for_ancestry" and "ldsc-eas" in e.value.hint and "ldsc-afr" in e.value.hint
+
+
+def test_panukb_reads_one_genome_wide_file_per_population():
+    d = _installed("ldsc-panukb") / "ld_scores"
+    d.mkdir()
+    for pop, l2 in (("AFR", 3.0), ("CSA", 7.0)):
+        with gzip.open(d / f"UKBB.{pop}.rsid.l2.ldscore.gz", "wt") as f:
+            f.write("CHR\tSNP\tBP\tL2\n" + "".join(f"{c}\trs{c}\t100\t{l2}\n" for c in range(1, 23)))
+        (d / f"UKBB.{pop}.rsid.l2.M_5_50").write_text("9000\n")
+    ld = ldsc.load_reference(*ldsc.refs_for("AFR"), "AFR")
+    assert ld.ancestry == "AFR" and ld.M == 9000 and len(ld.ref_ld) == 22 and set(ld.w_ld["w"]) == {3.0}
+    ld = ldsc.load_reference(*ldsc.refs_for("SAS"), "SAS")  # SAS reads the CSA scores
+    assert ld.ancestry == "SAS" and set(ld.ref_ld["L2"]) == {7.0}
+    with pytest.raises(GenorError) as e:
+        ldsc.load_reference("ldsc-panukb", "ldsc-panukb", "AMR")
+    assert e.value.code == "refdata_corrupt"
 
 
 def test_eas_reference_reads_base_column_and_first_m():
@@ -124,7 +142,7 @@ def test_setup_plan_shares_the_five_population_archive():
     for a, c in clump.COMPONENTS.items():
         assert c in bundles.COMPONENTS and clump.PANELS[a] in bundles.COMPONENTS[c]["refdata"]
     for r, w, c in ldsc.REFS.values():
-        assert bundles.COMPONENTS[c]["refdata"] == [r, w]
+        assert bundles.COMPONENTS[c]["refdata"] == list(dict.fromkeys([r, w]))
 
 
 def test_setup_offers_european_and_lists_other_ancestries_on_request_only():
@@ -132,16 +150,46 @@ def test_setup_offers_european_and_lists_other_ancestries_on_request_only():
     comps = p["components"]
     defaults = [c for c in comps if c["default"]]
     assert comps[:len(defaults)] == defaults                       # European first
-    assert {c["name"] for c in defaults} == {"ldsc", "clump-eur", "pleio"}   # default means European only
+    assert {c["name"] for c in defaults} == {"ldsc", "ldsc-partitioned", "ldsc-cts", "clump-eur", "pleio"}  # European only
     assert not any(c["default"] for c in comps if c["ancestry"] is None)
     (q_components,) = p["ask_user"]                                # one question; other ancestries are not offered
     assert {"clump-eur", "liftover"} <= set(q_components["options"]) and "clump-afr" not in q_components["options"]
     want = sorted({c.get("ancestry") for c in bundles.COMPONENTS.values()} - {None, "EUR"})
     assert list(p["on_request"]["ancestries"]) == want == ["AFR", "AMR", "EAS", "SAS"]
     assert p["on_request"]["ancestries"]["EAS"] == ["ldsc-eas", "clump-eas"]
+    assert p["on_request"]["ancestries"]["SAS"] == ["ldsc-sas", "clump-sas"]
     assert bundles.setup(["clump-afr"])["to_install"]              # still installable when asked for
 
 
 def test_setup_default_never_sets_a_trait_ancestry():
     with pytest.raises(NeedsUserDecision):                        # still asked, not defaulted to EUR
         clump.panel_for(TraitMeta(trait="t", ancestry=None), None)
+
+
+def test_ldsc_h2_on_sas_uses_csa_scores_with_a_serious_warning(tmp_path):
+    import json
+
+    import numpy as np
+
+    from genor.commands import ldsc_h2
+    from genor.sumstats.load import save_trait
+
+    d = _installed("ldsc-panukb") / "ld_scores"
+    d.mkdir()
+    rng = np.random.default_rng(3)
+    snp = [f"rs{c}_{i}" for c in range(1, 23) for i in range(40)]
+    l2 = rng.uniform(5, 100, len(snp))
+    with gzip.open(d / "UKBB.CSA.rsid.l2.ldscore.gz", "wt") as f:
+        f.write("CHR\tSNP\tBP\tL2\n" + "".join(f"{s.split('_')[0][2:]}\t{s}\t{i}\t{x:.3f}\n"
+                                               for i, (s, x) in enumerate(zip(snp, l2, strict=True))))
+    (d / "UKBB.CSA.rsid.l2.M_5_50").write_text("8000000\n")
+    z = np.sqrt(1 + 5e-3 * l2) * rng.choice([-1, 1], len(snp))
+    save_trait(pd.DataFrame({"variant_id": snp, "effect_allele": "A", "other_allele": "G", "z": z, "n": 1e5}),
+               TraitMeta(trait="T", build="GRCh37", ancestry="SAS", n=1e5), tmp_path / "t")
+    r = ldsc_h2(tmp_path / "t", tmp_path / "h2")
+    assert r["status"] == "ok"
+    man = json.loads((tmp_path / "h2" / "manifest.json").read_text())
+    assert [x["name"] for x in man["refdata"]] == ["ldsc-panukb"]
+    w = next(x for x in man["warnings"] if x["code"] == "ldscores_proxy_population")
+    assert w["severity"] == "serious" and "CSA" in w["message"]
+    assert {"ldsc", "pan-ukb"} <= {c["key"] for c in man["citations"]} and "ldsc-ref-zenodo" not in str(man["citations"])

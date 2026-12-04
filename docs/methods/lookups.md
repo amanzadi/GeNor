@@ -10,6 +10,8 @@ The `genor lookup` commands ask four public services a single question each and 
 | Ensembl | Which genes overlap this region? What is the most severe consequence of these variants? | `lookup genes`, `lookup vep` |
 | STRING v12 | Do these genes interact? | `lookup string` |
 | g:Profiler | Which GO terms, pathways or tissues are enriched in this gene list? | `lookup enrich` |
+| eQTL Catalogue | Which eQTL datasets exist, and what are the associations in this region or at this variant? | `lookup qtl-datasets`, `lookup qtl` ([page](qtl-and-gene-mapping.md)) |
+| GTEx Portal API v2 | Which tissues have significant single-tissue eQTLs for this gene (GTEx v10 or v8)? | `lookup gtex-eqtl` (MCP `lookup_gtex_eqtl`; GRCh38; first 250 rows) |
 
 Use them for targeted follow-up of a few variants or genes. For a whole set of loci, `genor genes run`
 ([Genes, networks, pathways, tissues](genes.md)) combines several of them and writes a run
@@ -33,6 +35,9 @@ server) and retried up to three times on rate-limit or server errors.
 | `genor lookup coloc STUDY_LOCUS_ID` | `kind="coloc"` | `--n` colocalisations, default 20. |
 | `genor lookup vep RSID [RSID ...]` | `lookup_variants(rsids, build="GRCh38")` | `--build` GRCh38 (default) or GRCh37; at most 200 rsIDs. |
 | `genor lookup genes --region CHR:START-END` | `lookup_genes_in_region(region, build="GRCh37")` | `--build` GRCh37 (default) or GRCh38; at most 5 Mb. |
+| `genor lookup qtl-datasets` | `lookup_qtl_datasets(study, tissue, method, refresh)` | text filters; first 100 datasets. See [eQTL Catalogue and gene mapping](qtl-and-gene-mapping.md). |
+| `genor lookup qtl --dataset ID` | `lookup_qtl(dataset, region, variant, gene, build, n)` | `--region` (at most 1 Mb) or `--variant`; `--build` is asked for coordinates; `--n` rows, default 25. |
+| `genor lookup gtex-eqtl GENE` | `lookup_gtex_eqtl(gene, dataset="gtex_v10", tissue)` | `--dataset gtex_v10\|gtex_v8`; `--tissue` a GTEx tissue ID such as `Liver`. |
 | `genor lookup string GENE [GENE ...]` | `lookup_string(genes, required_score=700)` | `--required-score` 0-1000, default 700; at most 500 genes. |
 | `genor lookup enrich GENE [GENE ...]` | `lookup_enrichment(genes, background, sources)` | `--background FILE` (one gene per line), `--sources GO:BP,REAC`. |
 

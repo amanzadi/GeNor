@@ -18,7 +18,7 @@ src/genor/
   refdata/          registry.toml + checksum-pinned lazy downloads
   backends/         registry.toml + resolver/installer for external tools
   methods/          meta, ldsc (+ vendored _ldsc), clump, mr, pleio, coloc (ABF), magma, genes
-  lookup/           http.py (rate limits, retries, test transport), services.py
+  lookup/           http.py (rate limits, retries, test transport), services.py, qtl.py (eQTL Catalogue by region)
   report/           plots.py, strobe_mr.py, builder.py (Markdown), html.py + template.html (HTML)
   data/             build_markers.tsv.gz, example/ (simulated GWAS pair)
 skills/             SKILL.md trees (Claude Code plugin reads them here; copied into the wheel)
@@ -47,5 +47,10 @@ skills/             SKILL.md trees (Claude Code plugin reads them here; copied i
   or individual-level data; it points users to sources.
 - **uv core + opt-in backends**: everything in core works from `uvx genor`; tools that are R-only,
   container-only or not redistributable are optional and detected by `genor doctor`.
+- **GeNor's own R for R-only methods** (Genomic SEM): `genor setup r` downloads a pinned micromamba
+  and builds a conda-forge environment from a lock file shipped in `backends/r_env/` (SHA-256 per
+  package), plus GenomicSEM at a pinned commit, inside GeNor's directories. `backends.rscript` runs
+  the scripts in `src/genor/rscripts/` with `--vanilla` and the user's R and conda settings removed;
+  no system R is used. The core stays R-free.
 - **Native ports only with golden tests** against the reference implementation.
 - **GPL-3** because LDSC is vendored.

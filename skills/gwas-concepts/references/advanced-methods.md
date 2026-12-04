@@ -5,10 +5,12 @@
 | LD clumping | How many independent signals? | Yes (PLINK 2 or distance) | `genor clump run` |
 | Meta-analysis | Combine studies | Yes (IVW fixed/random, sample-size) | `genor meta run`, `meta-analysis` |
 | LDSC h2 / rg | SNP heritability; genome-wide genetic correlation | Yes | `genor ldsc h2|rg`, `heritability-rg` |
+| Genomic SEM | Genetic covariance matrix of several traits; common factor or user SEM | Yes (GenomicSEM in GeNor's private R; EUR, EAS; no multivariate GWAS) | `genor gsem ldsc|model`, `genomic-sem` |
 | Fine-mapping, Wakefield ABF | Which variant in a region, assuming one signal | Yes | `genor finemap abf`, `fine-mapping` |
 | SuSiE-RSS (LD from 1000 Genomes) | Fine-mapping with multiple signals | Yes | `genor finemap susie`, `fine-mapping` |
 | FINEMAP | Fine-mapping with multiple signals | No | - |
-| GCTA-COJO | Conditional / joint analysis of multiple signals | No (GCTA installable, no command; planned later) | - |
+| GCTA-COJO | Conditional / joint analysis of multiple signals | Yes (GCTA, 1000G panel; approximate) | `genor cojo run`, `fine-mapping` |
+| mtCOJO | Effects on a target trait adjusted for covariate traits (GSMR + LDSC); EUR and EAS | Yes | `genor cojo mt`, `fine-mapping` |
 | Colocalisation, coloc ABF | Do two traits share a causal variant in a region? | Yes | `genor coloc abf`, `colocalisation` |
 | coloc-SuSiE | Coloc with multiple signals | Yes | `genor coloc susie`, `colocalisation` |
 | eCAVIAR | Coloc with multiple signals | No (Open Targets results via `genor lookup coloc`) | `open-targets-triage` |
@@ -19,7 +21,7 @@
 | condFDR / conjFDR (pleioFDR) | Boost discovery using a related trait; shared loci | Yes (Python port) | `genor pleio run`, `pleiotropy-condfdr` |
 | MiXeR | Polygenicity, discoverability, polygenic overlap | No (container only, not wired) | - |
 | LAVA | Local genetic correlation | No (planned) | - |
-| S-LDSC / LDSC-SEG | Partitioned heritability by annotation / tissue | No | - |
+| S-LDSC / LDSC-SEG | Partitioned heritability by annotation / tissue (EUR; LDSC-SEG with user-supplied cell-type LD scores) | Yes | `genor ldsc partitioned|cts`, `heritability-rg` |
 | MAGMA | Gene, gene-set, gene-property analysis | Yes, with user-installed MAGMA | `genor magma gene|sets`, `gene-pathway-celltype` |
 | PRS | Individual genetic scores | No (GeNor does not score genotypes) | - |
 
@@ -46,7 +48,10 @@
 - **LAVA**: genetic correlation within genomic regions; reveals local sharing hidden by opposing
   directions genome-wide.
 - **Partitioned heritability (S-LDSC)**: tests whether annotations (e.g. tissue-specific
-  enhancers or cell-type-specific genes) carry more heritability than expected.
+  enhancers or cell-type-specific genes) carry more heritability than expected. Enrichment
+  (share of h2 / share of SNPs) and the coefficient z (contribution beyond the other annotations)
+  answer different questions. LDSC-SEG applies it to genes specifically expressed in a tissue or
+  cell type.
 
 When a user asks for a method GeNor lacks, say so plainly, explain what it would answer, and
 suggest whether an existing GeNor method addresses part of the question.

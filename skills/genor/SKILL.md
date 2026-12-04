@@ -48,16 +48,17 @@ genor setup ldsc clump-eur --yes --json    # install (MCP: setup(components=[...
 ```
 
 European reference data is the default. `ask_user` offers the European components (`ldsc`,
-`clump-eur`, `pleio`; each has `"default": true`) and the ancestry-neutral ones (`liftover`, `genes`
+`ldsc-partitioned`, `ldsc-cts`, `clump-eur`, `pleio`; each has `"default": true`) and the ancestry-neutral ones (`liftover`, `cojo` (GCTA for `genor cojo`), `r` (GeNor's private R for `genor gsem`; about 295 MB, offer only when Genomic SEM is asked for), `genes`
 (GTEx and Human Protein Atlas expression), `magma`; `"ancestry": null`). Other ancestries are listed under `on_request` (`ldsc-eas`, `clump-eas`,
-`clump-afr`, `clump-amr`, `clump-sas`):
+`ldsc-afr`, `ldsc-amr`, `ldsc-sas`, `clump-afr`, `clump-amr`, `clump-sas`):
 do not offer them unprompted; install one only when the
 user asks for that ancestry, their GWAS is of that ancestry, or an analysis stops with
 `no_ld_panel_for_ancestry` / `no_ldscores_for_ancestry`. Show what each component enables, its
 licences and both sizes, recommend only what their analysis needs, and install after they agree.
 Only LD data matching the GWAS ancestry is useful. EUR and EAS panels are
 about 290 MB to download and 1.5 to 1.7 GB on disk. AFR, AMR and SAS share one MRC IEU archive
-with all five populations: 1.5 GB to download, 7.3 GB on disk. LD scores exist for EUR and EAS only.
+with all five populations: 1.5 GB to download, 7.3 GB on disk. LD scores: EUR and EAS (1000G);
+AFR, AMR and SAS (CSA as a stand-in) from Pan-UKB, UK Biobank in-sample, one 77 MB archive.
 This default never sets a trait's ancestry: always ask and pass `--ancestry`. `manual_steps` in the output
 are for the user (MAGMA's licence, the pleioFDR Python package). Errors: `unknown_component`,
 `insufficient_disk` (free space or set `GENOR_DATA_DIR`), `setup_incomplete` (rerun the same
@@ -73,14 +74,17 @@ The user stays in the loop: you propose, they choose. Checkpoints are marked **S
    Run nothing optional until the user has chosen.
 3. Optional: meta-analyse cohorts of one trait (skill `meta-analysis`).
 4. LDSC h2 per trait, then rg between traits (skill `heritability-rg`). The cross-trait intercept
-   is evidence on sample overlap for MR.
+   is evidence on sample overlap for MR. Partitioned h2 (`ldsc partitioned`) and cell-type
+   enrichment (`ldsc cts`, user-supplied cell-type LD scores) are EUR-only extras: only on request.
 5. Clump into independent loci: `genor clump run <trait>` (default preset `loci`: r2 0.1, 250 kb).
    **STOP: show the loci** and ask which to follow up.
 6. Then, only what the user chose: MR (skill `mendelian-randomisation`; **STOP** for exposure,
    outcome, direction and overlap first), condFDR/conjFDR (skill `pleiotropy-condfdr`), locus work
    (fine-mapping, colocalisation) at the chosen loci.
 7. Genes, network, pathways, tissues: `genor genes run --loci <clump run>` (skill `gene-pathway-celltype`),
-   if the user wants gene-level follow-up.
+   if the user wants gene-level follow-up. "Which gene does this locus act through?": `genor genes map` (evidence
+   types per gene: nearest, consequence, Open Targets L2G, eQTL) and `genor qtl fetch` + `genor coloc` for an eQTL
+   gene; both query online services (skills `gene-pathway-celltype`, `colocalisation`).
 8. **STOP: agree the report's content**, then `genor report build <run_dir> ... --out report.md`
    (skill `interpretation-and-reporting`). Give the user the `.html` file: tabs for overview
    (Findings, "Not in this report", decisions), methods (numbered sequence), results (one block per
@@ -105,10 +109,18 @@ the index variants of clump runs as loci options, and picks up the LDSC overlap 
 - `mr.pairs[]`: per pair, the facts that bear on the direction and neutral `suggestions`.
 - `recommended_sets`: the minimal analyses for "are these traits genetically related", "does A
   affect B" and "which genes or pathways are involved".
-- `ask_user[]`, in order, and `next_steps` for a typical choice.
+- `ask_user[]`, in order (the first asks how to work), and `next_steps` for the selected analyses.
+- `selected` on every analysis, `available_on_request` (automatic mode: possible after a download
+  or install), and `mode`, `want`, `skip` echoed back.
 
 Then:
 
+0. **Ask how to work first** (`ask_user[0]`), then rerun `genor plan <dirs> --mode guided|automatic
+   [--want NAME]... [--skip NAME]...` (MCP: `plan(paths, mode, want, skip)`; NAME is an `analyses[].analysis`
+   such as `ldsc.h2`). `guided`: ask what they want to learn and what to leave out, then pass only those
+   as `--want`. `automatic`: only `selected` analyses (standard, can run now); it never downloads or
+   installs, lists the rest in `available_on_request`, and still asks for ancestry, N, prevalence,
+   sample overlap and MR direction.
 1. **Present it in plain language**, grouped: what can run now; what needs a download (component,
    download and disk size) or a user-installed tool; what is blocked by a missing fact (and the
    question that unblocks it). For each, say in one line what it adds to the report. Do not paste
@@ -131,7 +143,8 @@ Then:
 
 Rerun `genor plan` after the user answers (reloaded traits, installed components) and show what changed.
 Errors: `plan_needs_traits` (no trait directory given: load the files first), `not_a_trait_dir`
-(a path is neither a trait nor a run directory).
+(a path is neither a trait nor a run directory), `plan_bad_mode` (use `guided` or `automatic`),
+`plan_unknown_analysis` (the hint lists the valid names).
 
 ## Reading the JSON envelope
 
@@ -177,8 +190,8 @@ they wait up to `wait_seconds` (default 40, capped at 50) and otherwise return a
 ## MCP equivalents
 
 `run_analysis(method, params)`: methods `sumstats.load`, `sumstats.liftover`, `meta`, `ldsc.h2`,
-`ldsc.rg`, `clump`, `mr`, `pleio`, `finemap.abf`, `coloc.abf`, `finemap.susie`, `coloc.susie`, `magma.gene`, `magma.sets`, `genes`;
-params are CLI option names with underscores (`list_methods`). Also `plan(paths)`, `setup`, `get_guidance(topic)`,
+`ldsc.rg`, `ldsc.partitioned`, `ldsc.cts`, `clump`, `cojo.run`, `cojo.mt`, `gsem.ldsc`, `gsem.model`, `mr`, `pleio`, `finemap.abf`, `coloc.abf`, `finemap.susie`, `coloc.susie`, `magma.gene`, `magma.sets`, `genes`, `genes.map`, `qtl.fetch`;
+params are CLI option names with underscores (`list_methods`). Also `plan(paths, mode, want, skip)`, `setup`, `get_guidance(topic)`,
 `read_run`, `refdata_fetch(name, confirmed_by_user, allow_unpinned)`, `backend_add(name, path)`,
 `lookup_*`, `report_build`. Set `confirmed_by_user` / `allow_unpinned` only after the user agrees.
 
@@ -226,16 +239,17 @@ the evidence and offer the options. Examples:
 |---|---|
 | Load a file, column mapping, OR vs beta, build, liftover, QC report | `sumstats-qc` |
 | Combine cohorts of one trait (IVW, sample-size, heterogeneity) | `meta-analysis` |
-| SNP heritability, genetic correlation, intercepts | `heritability-rg` |
+| SNP heritability, genetic correlation, intercepts; partitioned h2, cell-type enrichment (S-LDSC, LDSC-SEG) | `heritability-rg` |
+| Common genetic factor or SEM over several traits (Genomic SEM) | `genomic-sem` |
 | Causal effect of exposure on outcome, STROBE-MR | `mendelian-randomisation` |
 | Shared or conditional loci across two traits (condFDR / conjFDR) | `pleiotropy-condfdr` |
-| Credible sets in a locus (ABF, SuSiE-RSS) | `fine-mapping` |
+| Credible sets in a locus (ABF, SuSiE-RSS); independent signals (COJO); effects adjusted for another trait (mtCOJO) | `fine-mapping` |
 | Shared causal variant between two traits in a region | `colocalisation` |
-| Genes at loci, STRING network, enrichment, GTEx tissues (`genor genes run`), MAGMA | `gene-pathway-celltype` |
+| Genes at loci, STRING network, enrichment, GTEx tissues (`genor genes run`), evidence per gene (`genor genes map`), MAGMA | `gene-pathway-celltype` |
 | Variant-to-gene and target evidence from Open Targets | `open-targets-triage` |
 | Writing up results, building the report, wording limits | `interpretation-and-reporting` |
 | Background on GWAS statistics and terms | `gwas-concepts` |
 
-Not in GeNor yet: SMR/HEIDI (on hold), COJO runs, MR-PRESSO, multivariable MR,
-LD proxies for missing instruments, partitioned/stratified LDSC, cross-ancestry rg (Popcorn),
+Not in GeNor yet: SMR/HEIDI (on hold), MR-PRESSO, multivariable MR,
+LD proxies for missing instruments, S-LDSC for non-EUR traits, cross-ancestry rg (Popcorn),
 MiXeR. Say so instead of improvising a substitute.

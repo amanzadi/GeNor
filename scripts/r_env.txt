@@ -1,0 +1,22 @@
+# conda-forge packages of GeNor's private R (genor setup r). One spec per line.
+# r-base and GenomicSEM's DESCRIPTION Imports (parallel and utils ship with R; simsalapar is not on
+# conda-forge and GenomicSEM never calls it, see backends._install_r), plus jsonlite for the R scripts.
+# Regenerate the locks after editing: uv run python scripts/make_r_lock.py
+r-base
+r-lavaan<0.7  # lavaan 0.7 rejects DWLS without ordered=FALSE, which GenomicSEM commonfactor() does not pass
+r-data.table
+r-plyr
+r-e1071
+r-readr
+r-gdata
+r-doparallel
+r-foreach
+r-stringr
+r-splitstackshape
+r-matrix
+r-r.utils
+r-dplyr
+r-iterators
+r-rcpp
+r-mgsub<2  # 2.0.0 on conda-forge is noarch but ships a Linux-only mgsub.so (fails on macOS)
+r-jsonlite

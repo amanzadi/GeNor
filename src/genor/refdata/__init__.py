@@ -174,11 +174,17 @@ def info_for_manifest(name: str) -> dict[str, Any]:
     return rec
 
 
-def ldscore_prefix(name: str) -> str:
-    """Locate the per-chromosome LD score prefix inside a dataset (``<prefix>{chr}.l2.ldscore.gz``)."""
+def ldscore_prefix(name: str, population: str | None = None) -> str:
+    """Locate the per-chromosome LD score prefix inside a dataset (``<prefix>{chr}.l2.ldscore.gz``), or for
+    a multi-population set the genome-wide prefix of ``population`` (its ``prefix`` has a ``{pop}`` field)."""
     d = require(name)
     e = entry(name)
     pre = e.get("prefix", "auto")
+    if e.get("panels"):
+        if population not in e["panels"]:
+            raise GenorError(f"'{name}' has no LD scores for population {population}.", code="no_ldscores_for_ancestry",
+                             hint=f"Its populations: {', '.join(e['panels'])}.")
+        return str(d / pre.format(pop=population))
     if pre != "auto":
         return str(d / pre)
     hits = sorted(d.rglob("*22.l2.ldscore.gz"))

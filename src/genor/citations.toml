@@ -15,6 +15,18 @@ text = "Lee SH, Wray NR, Goddard ME, Visscher PM. Estimating missing heritabilit
 [ldsc-rg]
 text = "Bulik-Sullivan B, et al. An atlas of genetic correlations across human diseases and traits. Nat Genet 2015;47:1236-1241. doi:10.1038/ng.3406"
 
+[s-ldsc]
+text = "Finucane HK, et al. Partitioning heritability by functional annotation using genome-wide association summary statistics. Nat Genet 2015;47:1228-1235. doi:10.1038/ng.3404"
+
+[baselineld]
+text = "Gazal S, et al. Linkage disequilibrium-dependent architecture of human complex traits shows action of negative selection. Nat Genet 2017;49:1421-1427. doi:10.1038/ng.3954"
+
+[ldsc-seg]
+text = "Finucane HK, et al. Heritability enrichment of specifically expressed genes identifies disease-relevant tissues and cell types. Nat Genet 2018;50:621-629. doi:10.1038/s41588-018-0081-4"
+
+[pan-ukb]
+text = "Karczewski KJ, Gupta R, et al. Pan-UK Biobank GWAS improves discovery, analysis of genetic architecture, and resolution into ancestry-enriched effects. medRxiv 2024. doi:10.1101/2024.03.13.24303864; Pan-UKB team, https://pan.ukbb.broadinstitute.org (LD scores, CC BY 4.0; Zenodo mirror doi:10.5281/zenodo.10666891)"
+
 [ldsc-ref-zenodo]
 text = "S-LDSC reference files (1000 Genomes Phase 3). Zenodo record 10515792, CC BY 4.0. doi:10.5281/zenodo.10515792"
 
@@ -29,6 +41,9 @@ text = "Chang CC, et al. Second-generation PLINK: rising to the challenge of lar
 
 [gcta-cojo]
 text = "Yang J, et al. Conditional and joint multiple-SNP analysis of GWAS summary statistics identifies additional variants influencing complex traits. Nat Genet 2012;44:369-375. doi:10.1038/ng.2213"
+
+[mtcojo]
+text = "Zhu Z, et al. Causal associations between risk factors and common diseases inferred from GWAS summary data. Nat Commun 2018;9:224. doi:10.1038/s41467-017-02317-2"
 
 [metal]
 text = "Willer CJ, Li Y, Abecasis GR. METAL: fast and efficient meta-analysis of genomewide association scans. Bioinformatics 2010;26:2190-2191. doi:10.1093/bioinformatics/btq340 (GeNor reimplements the IVW and sample-size schemes natively)"
@@ -108,5 +123,14 @@ text = "Dyer SC, et al. Ensembl 2025. Nucleic Acids Res 2025;53:D948-D957. doi:1
 [gtex]
 text = "The GTEx Consortium. The GTEx Consortium atlas of genetic regulatory effects across human tissues. Science 2020;369:1318-1330. doi:10.1126/science.aaz1776"
 
+[eqtl-catalogue]
+text = "Kerimov N, et al. A compendium of uniformly processed human gene expression and splicing quantitative trait loci. Nat Genet 2021;53:1290-1299. doi:10.1038/s41588-021-00924-w"
+
 [hpa-single-cell]
 text = "Karlsson M, et al. A single-cell type transcriptomics map of human tissues. Sci Adv 2021;7:eabh2169. doi:10.1126/sciadv.abh2169"
+
+[genomic-sem]
+text = "Grotzinger AD, Rhemtulla M, de Vlaming R, et al. Genomic structural equation modelling provides insights into the multivariate genetic architecture of complex traits. Nat Hum Behav 2019;3:513-525. doi:10.1038/s41562-019-0566-x"
+
+[lavaan]
+text = "Rosseel Y. lavaan: An R package for structural equation modeling. J Stat Softw 2012;48(2):1-36. doi:10.18637/jss.v048.i02"

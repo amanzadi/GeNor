@@ -29,6 +29,18 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "ldsc-eas": {"title": "LDSC heritability and genetic correlation (EAS)",
                  "enables": ["genor ldsc h2", "genor ldsc rg"],
                  "refdata": ["ldsc-ldscores-eas", "ldsc-weights-eas"], "ancestry": "EAS"},
+    # AFR, AMR and SAS share the Pan-UKB archive (UK Biobank in-sample LD scores): installing one installs all
+    **{f"ldsc-{a.lower()}": {
+        "title": f"LDSC heritability and genetic correlation ({a}; Pan-UKB UK Biobank {p} LD scores"
+                 + (", a proxy for SAS" if a != p else "") + "; one 77 MB archive serves AFR, AMR and SAS)",
+        "enables": ["genor ldsc h2", "genor ldsc rg"], "refdata": ["ldsc-panukb"], "ancestry": a}
+       for a, p in (("AFR", "AFR"), ("AMR", "AMR"), ("SAS", "CSA"))},
+    "ldsc-partitioned": {"title": "Partitioned heritability, S-LDSC baselineLD v2.2 (EUR; with the ldsc weights)",
+                         "enables": ["genor ldsc partitioned"],
+                         "refdata": ["ldsc-baselineld-eur", "ldsc-frq-eur", "ldsc-weights-eur"], "ancestry": "EUR"},
+    "ldsc-cts": {"title": "Cell-type enrichment, LDSC-SEG baseline v1.2 (EUR; cell-type LD scores are supplied by the user)",
+                 "enables": ["genor ldsc cts"],
+                 "refdata": ["ldsc-baseline-eur", "ldsc-weights-eur"], "ancestry": "EUR"},
     "liftover": {"title": "Liftover between GRCh37 and GRCh38",
                  "enables": ["genor sumstats liftover"],
                  "refdata": ["chain-hg19-to-hg38", "chain-hg38-to-hg19"]},
@@ -54,15 +66,20 @@ COMPONENTS: dict[str, dict[str, Any]] = {
     "pleio": {"title": "condFDR / conjFDR (pleioFDR, EUR; needs about 12 GB RAM)",
               "enables": ["genor pleio run"],
               "backends": ["pleiofdr"], "refdata": ["pleiofdr-template", "pleiofdr-ref-eur"], "ancestry": "EUR"},
+    "cojo": {"title": "COJO and mtCOJO (GCTA; run them with a clump-* panel of the GWAS ancestry, mtCOJO also with ldsc)",
+             "enables": ["genor cojo run", "genor cojo mt"], "backends": ["gcta"]},
+    "r": {"title": "GeNor's private R with GenomicSEM (micromamba + locked conda-forge R in GeNor's own "
+                   "directories; no system R used)",
+          "enables": ["genor gsem ldsc", "genor gsem model"], "backends": ["micromamba", "r"]},
     "magma": {"title": "MAGMA gene, gene-set and gene-property analysis",
               "enables": ["genor magma gene", "genor magma sets"],
               "backends": ["magma"]},
 }
 
 # Pinned binaries GeNor can download but has no command for yet.
-NOT_YET_USABLE = {"gcta": "COJO runs are not implemented yet", "smr": "SMR/HEIDI is on hold: see the roadmap"}
+NOT_YET_USABLE = {"smr": "SMR/HEIDI is on hold: see the roadmap"}
 # `provides` keys in the registries that no genor command uses yet
-NOT_YET_METHODS = {"cojo", "smr", "ld"}
+NOT_YET_METHODS = {"smr", "ld"}
 
 
 def _size(n: int | None) -> str:
@@ -79,9 +96,10 @@ def _item(kind: str, name: str) -> dict[str, Any]:
     it: dict[str, Any] = {"kind": kind, "name": name, "licence": e["licence"],
                           "installed": backends.find(name) is not None,
                           "download_bytes": 0, "disk_bytes": 0}
-    pe = backends._platform_entry(e) if e["mode"] == "download" else None
+    pe = backends._platform_entry(e) if e["mode"] in ("download", "conda") else None
     if pe:
-        it.update(action="download", download_bytes=pe.get("size"), disk_bytes=pe.get("disk"), source=pe["url"])
+        it.update(action="download", download_bytes=pe.get("size"), disk_bytes=pe.get("disk"),
+                  source=pe.get("url") or f"conda-forge packages in r_env/{pe['lock']}; {e['genomicsem_url']}")
     else:  # the user installs it: licence terms, or no pinned build for this platform
         it.update(action="manual", how=e.get("install") or (
             f"No pinned {name} build for {backends.platform_key()}; install it yourself, then: "

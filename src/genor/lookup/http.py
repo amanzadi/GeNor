@@ -23,7 +23,7 @@ _last: dict[str, float] = {}
 
 # minimum seconds between requests per host
 RATE = {"rest.ensembl.org": 0.07, "string-db.org": 1.0, "version-12-0.string-db.org": 1.0,
-        "api.platform.opentargets.org": 0.1, "biit.cs.ut.ee": 0.5}
+        "api.platform.opentargets.org": 0.1, "biit.cs.ut.ee": 0.5, "ftp.ebi.ac.uk": 1.0}  # EBI warns about bursts
 
 
 def client() -> httpx.Client:
@@ -39,7 +39,8 @@ def _wait(host: str) -> None:
     _last[host] = time.monotonic()
 
 
-def request(method: str, url: str, *, retries: int = 3, **kw: Any) -> Any:
+def request(method: str, url: str, *, retries: int = 3, raw: bool = False, **kw: Any) -> Any:
+    """JSON by default; ``raw=True`` returns the body bytes (tables, tabix indexes)."""
     host = httpx.URL(url).host
     err: Exception | None = None
     for attempt in range(retries):
@@ -59,6 +60,8 @@ def request(method: str, url: str, *, retries: int = 3, **kw: Any) -> Any:
             if r.status_code >= 400:
                 raise GenorError(f"{host} returned {r.status_code}: {r.text[:300]}",
                                  code="remote_bad_request")
+            if raw:
+                return r.content
             try:
                 return r.json()
             except ValueError as e:

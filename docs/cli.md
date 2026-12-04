@@ -34,6 +34,9 @@ Plan before running: what each analysis needs, what is blocked and why, MR direc
 and the questions to put to the user. Runs nothing and downloads nothing.
 
 - `PATHS` (one or more)
+- `--mode`: guided (ask what to run and what to leave out) or automatic (the standard analyses that can run now).
+- `--want`: Analysis to run, e.g. ldsc.h2; repeatable.
+- `--skip`: Analysis to leave out; repeatable.
 
 ### `genor runs`
 
@@ -101,7 +104,7 @@ Meta-analyse two or more loaded traits.
 
 ## `genor ldsc`
 
-LD score regression: SNP heritability and genetic correlation.
+LD score regression: SNP heritability, genetic correlation, partitioned h2, cell types.
 
 ### `genor ldsc h2`
 
@@ -126,6 +129,22 @@ Genetic correlation between two traits with LD score regression.
 - `--pop-prev1`: Population prevalence of trait1 (binary)
 - `--pop-prev2`: Population prevalence of trait2 (binary)
 
+### `genor ldsc partitioned`
+
+Partitioned heritability (stratified LDSC, baselineLD v2.2, EUR): enrichment per functional annotation.
+
+- `TRAIT`
+- `--out`, `-o`: Run directory to write (created).
+- `--pop-prev`: Population prevalence (binary traits).
+
+### `genor ldsc cts`
+
+Cell-type / tissue enrichment (LDSC-SEG, baseline v1.2, EUR) with user-supplied cell-type LD scores.
+
+- `TRAIT`
+- `--cts-ref`: .ldcts file of a cell-type LD score set (paths in it are relative to its folder)
+- `--out`, `-o`: Run directory to write (created).
+
 ## `genor clump`
 
 LD clumping into independent loci.
@@ -142,6 +161,54 @@ Clump a trait into independent index variants.
 - `--r2`: LD r2 threshold (preset default)
 - `--kb`: Window in kb (preset default)
 - `--panel`: refdata name, e.g. g1000-eur
+
+## `genor cojo`
+
+GCTA conditional analysis: independent signals (COJO) and mtCOJO adjustment.
+
+### `genor cojo run`
+
+Stepwise selection of independent signals with joint effects (GCTA-COJO, 1000G LD).
+
+- `TRAIT`
+- `--out`, `-o`: Run directory to write (created).
+- `--p`: Selection p-value (GCTA --cojo-p) (default: `5e-08`)
+- `--window-kb`: Collinearity window in kb (GCTA --cojo-wind) (default: `10000`)
+- `--collinear`: Collinearity r2 cut-off (GCTA --cojo-collinear) (default: `0.9`)
+- `--panel`: LD panel (default: from the trait's ancestry)
+- `--region`: chr:start-end; default: every chromosome with a hit
+
+### `genor cojo mt`
+
+mtCOJO: effects on the target trait adjusted for covariate traits (GCTA, EUR and EAS).
+
+- `--target`: Trait to adjust (trait directory)
+- `--covariate`: Trait to adjust for; repeatable
+- `--out`, `-o`: Run directory to write (created).
+- `--gwas-thresh`: Instrument p-value (GCTA --gwas-thresh) (default: `5e-08`)
+- `--clump-r2`: Instrument clumping r2 (GCTA --clump-r2) (default: `0.05`)
+- `--panel`: LD panel (default: from the trait's ancestry)
+
+## `genor gsem`
+
+Genomic SEM: multivariable LDSC and structural equation models (GenomicSEM in GeNor's private R: genor setup r).
+
+### `genor gsem ldsc`
+
+Multivariable LDSC (GenomicSEM::ldsc): genetic covariance S, its sampling covariance V, rg, h2.
+
+- `TRAITS` (one or more)
+- `--out`, `-o`: Run directory to write (created).
+
+### `genor gsem model`
+
+Fit a structural equation model to a gsem ldsc run: parameters, standardised estimates and fit.
+
+- `LDSC_RUN`
+- `--out`, `-o`: Run directory to write (created).
+- `--common-factor`, `--no-common-factor`: One factor on every trait (GenomicSEM::commonfactor)
+- `--model`: lavaan model syntax file naming the traits of the ldsc run (GenomicSEM::usermodel)
+- `--estimation`: DWLS or ML (default: `DWLS`)
 
 ## `genor mr`
 
@@ -295,9 +362,39 @@ if installed, GTEx tissue expression. The report shows these as interactive tabs
 - `--sources`: g:Profiler sources, comma-separated, e.g. GO:BP,REAC
 - `--background`: File with background genes, one per line
 
+### `genor genes map`
+
+Per locus and gene, the evidence types that support it: nearest gene, coding consequence (Ensembl VEP),
+Open Targets L2G and eQTLs (eQTL Catalogue), for the candidate variants of each locus. Queries online services.
+
+- `--loci`: Run directory of genor clump run (or its index_variants.tsv)
+- `--out`, `-o`: Run directory to write (created).
+- `--finemap`: Run directory of genor finemap susie or abf, repeatable; its credible sets replace the index variant
+- `--qtl-dataset`: eQTL Catalogue dataset ID, repeatable (genor lookup qtl-datasets)
+- `--build`: GRCh37 | GRCh38 (default: the clumped trait's build)
+- `--top`: Map at most this many loci, smallest p first (default: `50`)
+- `--window-kb`: Search window around each index variant (default: `500`)
+- `--qtl-p`: eQTL nominal p-value threshold at a candidate variant (default: `1e-05`)
+
+## `genor qtl`
+
+eQTL Catalogue summary statistics as loaded traits for colocalisation.
+
+### `genor qtl fetch`
+
+One gene's eQTL summary statistics in a region (GRCh38, from the eQTL Catalogue) as a trait directory for
+genor coloc. Reads only the region, over HTTPS.
+
+- `--dataset`: eQTL Catalogue dataset ID, e.g. QTD000001
+- `--gene`: Gene symbol or Ensembl ID
+- `--region`: chr:start-end, at most 1 Mb
+- `--build`: GRCh37 | GRCh38 of the region (asked if missing; GRCh37 is lifted)
+- `--ancestry`: Ancestry of the dataset's samples (the table does not say)
+- `--out`, `-o`: Run directory to write (created).
+
 ## `genor lookup`
 
-Open Targets, Ensembl, STRING and g:Profiler lookups.
+Open Targets, Ensembl, STRING, g:Profiler, eQTL Catalogue and GTEx lookups.
 
 ### `genor lookup search`
 
@@ -364,6 +461,34 @@ g:Profiler enrichment (GO, Reactome, KEGG, HPA).
 - `--background`: File with background genes, one per line
 - `--sources`: Comma-separated, e.g. GO:BP,REAC
 
+### `genor lookup qtl-datasets`
+
+eQTL Catalogue datasets that can be read by region (tabix over HTTPS), with their file URLs.
+
+- `--study`: Text in the study name, or a QTS ID
+- `--tissue`: Text in the tissue, cell type, sample group or condition
+- `--method`: ge (gene expression), exon, tx, txrev, leafcutter, microarray, aptamer
+- `--refresh`, `--no-refresh`: Download the dataset table again
+
+### `genor lookup qtl`
+
+eQTL Catalogue associations in a region or at one variant (GRCh38 coordinates in the result).
+
+- `--dataset`: eQTL Catalogue dataset ID
+- `--region`: chr:start-end, at most 1 Mb
+- `--variant`: rsID or chr:pos
+- `--gene`: Gene symbol or Ensembl ID
+- `--build`: GRCh37 | GRCh38 of a region or chr:pos (asked if missing; GRCh37 is lifted)
+- `--n`: Rows to return, smallest p first (default: `25`)
+
+### `genor lookup gtex-eqtl`
+
+Significant single-tissue eQTLs of a gene from the GTEx Portal (GRCh38).
+
+- `GENE`
+- `--dataset`: gtex_v10 or gtex_v8 (default: `gtex_v10`)
+- `--tissue`: GTEx tissue ID, e.g. Liver
+
 ## `genor report`
 
 Build reports from run directories.
@@ -402,7 +527,7 @@ Delete a downloaded dataset.
 
 ## `genor backend`
 
-External tools (PLINK 2, GCTA, SMR, MAGMA, pleioFDR).
+External tools (PLINK 2, GCTA, SMR, MAGMA, pleioFDR, micromamba, GeNor's private R).
 
 ### `genor backend list`
 

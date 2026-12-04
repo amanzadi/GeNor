@@ -1,6 +1,6 @@
 ---
 name: gene-pathway-celltype
-description: Move from GWAS loci to genes, pathways, and tissues or cell types - genor genes run (nearest gene per locus, gene names and functions, STRING network, g:Profiler enrichment, GTEx tissue and Human Protein Atlas cell-type expression in one run that the report shows as interactive tabs), positional mapping (genor lookup genes), variant consequences (genor lookup vep), Open Targets L2G, MAGMA gene, gene-set and gene-property analysis (genor magma gene|sets), g:Profiler enrichment (genor lookup enrich) and STRING networks (genor lookup string). Use when the user asks which genes a locus implicates, what pathways or biology are enriched, which tissues or cell types are involved, or mentions MAGMA, GO, Reactome, KEGG, gene-set or PPI analysis.
+description: Move from GWAS loci to genes, pathways, and tissues or cell types - genor genes run (nearest gene per locus, gene names and functions, STRING network, g:Profiler enrichment, GTEx tissue and Human Protein Atlas cell-type expression in one run that the report shows as interactive tabs), positional mapping (genor lookup genes), variant consequences (genor lookup vep), Open Targets L2G, per-locus evidence per gene (genor genes map: nearest gene, coding consequence, L2G, eQTL), eQTL lookups (genor lookup qtl), MAGMA gene, gene-set and gene-property analysis (genor magma gene|sets), g:Profiler enrichment (genor lookup enrich) and STRING networks (genor lookup string). Use when the user asks which genes a locus implicates, what pathways or biology are enriched, which tissues or cell types are involved, or mentions MAGMA, GO, Reactome, KEGG, gene-set or PPI analysis.
 ---
 # Loci to genes, pathways, tissues and cell types
 
@@ -10,6 +10,8 @@ own biases. GeNor offers:
 | Step | Command | Needs |
 |---|---|---|
 | Loci to genes, network, enrichment and tissue and cell-type expression in one run | `genor genes run --loci <clump run>` | Internet (Ensembl, STRING, g:Profiler); GTEx and Human Protein Atlas tables optional (`genor setup genes`) |
+| Per locus and gene: which evidence types support it (nearest gene, coding consequence, Open Targets L2G, eQTL); online | `genor genes map --loci <clump run> [--finemap <run>] [--qtl-dataset ID]` | Internet (Ensembl, Open Targets, eQTL Catalogue); `genor setup liftover` for a GRCh37 trait |
+| eQTLs in a region or at a variant; GTEx v10 significant eQTLs of a gene | `genor lookup qtl`, `genor lookup gtex-eqtl` | Internet |
 | Genes overlapping a region | `genor lookup genes --region chr:start-end --build GRCh37` | Internet (Ensembl REST) |
 | Variant consequences | `genor lookup vep rs1 rs2 ... --build GRCh38` | Internet (Ensembl VEP) |
 | Locus-to-gene (L2G) from public fine-mapping | `genor lookup variant CHR_POS_REF_ALT` | Internet (Open Targets), GRCh38 IDs |
@@ -17,9 +19,10 @@ own biases. GeNor offers:
 | Gene-set / gene-property (tissue, cell type) | `genor magma sets` | MAGMA + gene-set or gene-property file |
 | Functional enrichment of a gene list | `genor lookup enrich` | Internet (g:Profiler) |
 | Protein interaction network | `genor lookup string` | Internet (STRING v12) |
+| Heritability enrichment by functional annotation, tissue or cell type (S-LDSC, LDSC-SEG; EUR) | `genor ldsc partitioned`, `genor ldsc cts` (skill `heritability-rg`) | `genor setup ldsc-partitioned` / `ldsc-cts`; cell-type LD scores supplied by the user |
 
-Not in GeNor yet: SMR/HEIDI (on hold), S-LDSC / LDSC-SEG partitioned heritability, TWAS (FUSION, S-PrediXcan),
-PoPS, FUMA-style eQTL / chromatin-interaction mapping, DEPICT. Say so when asked.
+Not in GeNor yet: SMR/HEIDI (on hold), TWAS (FUSION, S-PrediXcan),
+PoPS, chromatin-interaction mapping, DEPICT. Say so when asked.
 
 ## When to use
 
@@ -56,6 +59,16 @@ PoPS, FUMA-style eQTL / chromatin-interaction mapping, DEPICT. Say so when asked
    in 54 tissues) and, when the Human Protein Atlas single-cell table is installed, `cells.tsv`
    (nCPM in 154 cell types, same layout; the summary has `cell_types` with its `unit`). Add the run directory to `genor report build` to get the Genes, Network, Pathways
    and Tissues & cells tabs. The steps below give finer control and other evidence.
+0b. Evidence per gene (opt-in, online; ask first). Candidate variants per locus: the SuSiE credible sets of
+   the `--finemap` runs, else the ABF 95% set, else the index variant (at most 10 per locus):
+   ```bash
+   genor genes map --loci runs/clump_bmi --finemap runs/susie_locus1 --qtl-dataset QTD000116 --out runs/genemap_bmi --json
+   ```
+   MCP: `run_analysis(method="genes.map", params={"loci": ..., "finemap": [...], "qtl_dataset": [...], "out": ...})`.
+   `gene_map.tsv`: one row per locus and gene with `nearest`/`distance_bp`, `coding_consequence`, `l2g_score`
+   (+ `l2g_study`, `l2g_trait`), `eqtl_best_p`, `eqtl_best_dataset`, `eqtl_direction` (same or opposite to the GWAS effect)
+   and `n_evidence`, the number of evidence types (0-4). Genes are prioritised by that count only: GeNor makes
+   no composite score and names no causal gene. Then `genor qtl fetch` + `genor coloc` for an eQTL gene.
 1. Loci: `genor clump run runs/bmi --preset loci --out runs/clump_bmi --json`.
 2. Positional mapping per locus (region up to 5 Mb; use the trait's build):
    ```bash
@@ -108,7 +121,10 @@ PoPS, FUMA-style eQTL / chromatin-interaction mapping, DEPICT. Say so when asked
 | `genes run` mapping | nearest protein-coding gene within 500 kb (`--window-kb`) | One gene per locus keeps enrichment from being driven by gene-dense loci. It is a heuristic, not evidence. |
 | `genes run` loci | 50 with the smallest p (`--top`) | One Ensembl request per locus. |
 | `genes run` build | the clumped trait's build (`--build` to override) | Positions must match the Ensembl server queried. |
-| Tissue expression | GTEx v8 median TPM, shown as is | GeNor computes no tissue-enrichment statistic from it; for a test use MAGMA gene-property. |
+| `genes map` candidates | SuSiE sets, else ABF 95% set, else index variant; 10 per locus | Evidence is looked up at the variants that may be causal, not only at the lead. |
+| `genes map --qtl-p` | 1e-5 nominal | Lenient on purpose: it asks "is there an eQTL signal here", not "is the eQTL the GWAS signal" (that is `genor coloc`). |
+| `genes map` L2G | first 25 Open Targets credible sets per variant, any study | The API does not rank them; the study of the best score is shown (`l2g_study`, `l2g_trait`). |
+| Tissue expression | GTEx v8 median TPM, shown as is | GeNor computes no tissue-enrichment statistic from it; for a test use MAGMA gene-property or LDSC-SEG (`genor ldsc cts`). |
 | Cell-type expression | Human Protein Atlas v25 single-cell type nCPM, shown as is | Descriptive only (CC BY 4.0 data; cite Karlsson et al. 2021). It covers the cell types HPA sampled, not all cell types. |
 
 Citations: MAGMA (de Leeuw et al. 2015) is recorded in MAGMA run manifests, and `genes run` records
@@ -128,6 +144,9 @@ query and the `gprofiler_version` / `string_version` from the output.
 - **Ask the user which enrichment background** is appropriate: all genes tested by MAGMA, all
   protein-coding genes, or all genes in GWAS loci. The choice changes results.
 - **Ask the user how genes were prioritised** before running enrichment, to avoid circularity.
+- **Before `genes map`: ask which fine-mapping runs and which eQTL datasets** (tissues or cell types that fit
+  the trait), and tell them it queries Ensembl, Open Targets and the EBI server. Ask the ancestry of an eQTL
+  dataset's samples before `qtl fetch` and the build of any coordinates; never guess either.
 
 ## Reading the output
 
@@ -183,10 +202,25 @@ Details: [references/magma.md](references/magma.md),
 | `genes_too_few` | Fewer than 2 genes | No network or enrichment; nothing to fix. |
 | `enrichment_default_background` | No `--background` given | Ask the user which background to use and rerun. |
 | `enrichment_truncated`, `network_truncated` | More than 100 terms / 300 edges | The most significant terms are kept; narrow `--sources` or raise `--required-score`. |
+| `genes_map_lookup_failed` (warning, `details.service`) | A service failed for some loci during `genes map`; its evidence columns are missing or partial there | Rerun later; say which evidence is missing. |
+| `genes_map_unliftable` (warning), `genes_map_lifted` (info) | GRCh37 candidates do not lift / were lifted to GRCh38 | Report the count; the unlifted variants have no L2G or eQTL evidence. |
+| `genes_map_eqtl_unaligned` (warning) | eQTL rows could not be aligned to the GWAS effect allele (palindromic, ambiguous frequency, incompatible alleles) | Mention it; `eqtl_*` may be missing for those variants. |
+| `genes_map_variants_capped`, `genes_loci_truncated` (info) | More than 10 candidates in a locus / more loci than `--top` | Raise `--top` if the user wants all loci. |
+| `genes_map_l2g_any_trait` (info) | L2G credible sets are from any study | Read `l2g_study` and `l2g_trait` before using a score. |
+| `genes_map_eqtl_not_colocalisation` (info) | An eQTL at a candidate variant is not colocalisation | `genor qtl fetch` then `genor coloc`. |
+| `finemap_trait_mismatch` | A `--finemap` run used another trait than the clump run | Fine-map the clumped trait. |
+| `refdata_missing` (`genes map`, GRCh37) | Chain file for liftover not installed | Ask, then `genor setup liftover --yes`. |
+| `unknown_dataset`, `region_too_large`, `bad_region`, `qtl_gene_not_in_region`, `qtl_not_gene_level`, `liftover_failed` | `lookup qtl`/`qtl fetch` input errors | See `colocalisation` Failure signatures. |
 | `gtex_not_installed` | No GTEx table | Ask the user, then `genor setup genes --yes` (6.6 MB) and rerun. |
 | `hpa_cells_not_installed` | No Human Protein Atlas single-cell table | Ask the user, then `genor setup genes --yes` (16.3 MB download, 149 MB on disk) and rerun. |
 
 ## What not to conclude
+
+- An eQTL at a candidate variant (`eqtl_*` columns) is not colocalisation: both signals can sit on different
+  variants in LD. Only `genor qtl fetch` + `genor coloc` tests a shared causal variant.
+- `n_evidence` counts evidence types; they are not independent (L2G uses distance and eQTLs) and no count
+  proves a gene. The nearest gene is a hypothesis. An L2G score is a model output from any study's credible
+  set, not a probability that the gene is causal for this trait.
 
 - High expression of the mapped genes in a cell type (`cells.tsv`, `expression.tsv`) is descriptive. It
   does not show that the cell type or tissue is enriched for the trait: genes expressed everywhere

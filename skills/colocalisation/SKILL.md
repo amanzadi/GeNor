@@ -21,8 +21,10 @@ hypotheses to every pair of credible sets (port of `coloc::coloc.susie` / `coloc
 5.2.3). It needs what SuSiE needs: N, rsIDs, GRCh37, a panel for the ancestry of **both** traits
 (`genor setup clump-<ancestry>`).
 
-GeNor does not query eQTL or pQTL APIs. QTL data must be downloaded by the user and loaded as a
-trait. Open Targets' precomputed colocalisations are available with `genor lookup coloc`.
+For eQTL Catalogue data, `genor qtl fetch` reads one gene's summary statistics in a region over HTTPS and
+writes a loaded GRCh38 trait (GTEx v8 is in it; v10 is not readable by region). Other QTL or pQTL data
+must be downloaded by the user and loaded as a trait. Open Targets' precomputed colocalisations are
+available with `genor lookup coloc`.
 
 ## When to use
 
@@ -38,7 +40,7 @@ trait. Open Targets' precomputed colocalisations are available with `genor looku
 - For each trait: beta + SE (preferred), or p-value + allele frequency + N (plus case fraction for
   case-control). Correct `trait_type` (quantitative vs binary) matters for the prior.
 - For a QTL: one molecular trait (one gene, or one gene-tissue pair) loaded as its own trait with
-  its sample size. See [references/qtl-data.md](references/qtl-data.md).
+  its sample size (`genor qtl fetch` for the eQTL Catalogue, which is GRCh38: lift one trait). See [references/qtl-data.md](references/qtl-data.md).
 - Enough shared variants in the region (at least 10; ideally hundreds). Dense, overlapping
   coverage matters more than anything else.
 
@@ -47,7 +49,10 @@ trait. Open Targets' precomputed colocalisations are available with `genor looku
 1. Choose the region: a GWAS lead variant (from `genor clump run`) +/- window, or an explicit
    region. The `--lead` variant is looked up in **trait 1**, so put the trait that contains it first.
 2. **Ask the user** which QTL dataset and tissue to use, and which loci (Decision points).
-3. If the QTL is on another build, lift one trait: `genor sumstats liftover runs/eqtl_GENE --to GRCh37 --out runs/eqtl_GENE_b37`.
+3. eQTL Catalogue data: `genor lookup qtl-datasets --tissue <text> --method ge`, then
+   `genor qtl fetch --dataset QTD... --gene GENE --region <GWAS locus> --build <build of the region> --ancestry <EUR|...> --out runs/eqtl_GENE`
+   (asks for ancestry and build; never guess them). If the QTL is on another build, lift one trait:
+   `genor sumstats liftover runs/eqtl_GENE --to GRCh37 --out runs/eqtl_GENE_b37`, or lift the GWAS to GRCh38.
 4. Run coloc:
    ```bash
    genor coloc abf runs/bmi runs/mdd --lead rs2237324 --window-kb 500 --out runs/coloc_bmi_mdd_rs2237324 --json
@@ -94,8 +99,8 @@ Citation recorded: Giambartolomei 2014 (`coloc`); coloc susie adds Wallace 2021 
 
 - **Ask the user which QTL dataset and tissue** fit the biology (e.g. brain for psychiatric
   traits, adipose or hypothalamus for BMI, blood for immune traits). Show them
-  `genor sumstats sources gtex`, `genor sumstats sources eqtl-catalogue`, `genor sumstats sources eqtlgen`.
-  GeNor never downloads them.
+  `genor lookup qtl-datasets` (eQTL Catalogue, read by region) and `genor sumstats sources gtex` / `eqtlgen`
+  (downloaded by the user).
 - **Ask the user which loci and genes** to test. Testing every gene in every window inflates
   the number of chances to find a high PP.H4 by luck; record how many tests were run.
 - **Ask the user about the p12 prior** if PP.H4 changes conclusion between 1e-5 and 5e-6.
@@ -104,7 +109,8 @@ Citation recorded: Giambartolomei 2014 (`coloc`); coloc susie adds Wallace 2021 
   for both traits) or single-signal windows with coloc ABF.
 - **coloc-SuSiE with a meta-analysed trait or a flagged LD mismatch**: ask whether to trust the
   credible sets before reading PP.H4 (see `fine-mapping` decision points).
-- **Ask the user to confirm the QTL sample ancestry** matches the GWAS.
+- **Ask the user to confirm the QTL sample ancestry** matches the GWAS. The eQTL Catalogue table does not
+  state it; `genor qtl fetch` requires `--ancestry` (see the study's paper or `population_assignments.tsv`).
 
 ## Reading the output
 
@@ -152,6 +158,7 @@ trait has no credible set, `n_pairs` is 0 and the interpretation points to `geno
 | `build_mismatch` | Traits on different builds | `genor sumstats liftover <trait> --to <build>`. |
 | `coloc_too_few` | Fewer than 10 shared variants | Different builds or ID types, a QTL file filtered to significant pairs only, or wrong region. |
 | `cannot_match_variants` | No shared rsIDs and no chr/pos in both | Reload with position columns, or use consistent IDs. |
+| `qtl fetch`: `unknown_dataset`, `region_too_large`, `qtl_gene_not_in_region`, `qtl_not_gene_level`, `liftover_failed`, `remote_unavailable`, `needs_user_decision` | Unknown dataset ID; region over 1 Mb; no rows for the gene (check gene, region, build); dataset has several molecular traits per gene (use `--method ge`); region end does not lift; EBI server down or rate-limiting; build or ancestry not given | `genor lookup qtl-datasets`; narrow the region; fix gene or region; pick a `ge` dataset; give GRCh38 coordinates; wait and retry; ask the user. Warnings `qtl_region_lifted` (info), `qtl_few_variants` (warning: the region may miss the GWAS locus). |
 | `bad_param` / `bad_region` / `not_found` | Missing region/lead, malformed region, lead not in trait 1 | Pass `--region chr:start-end`, or put the trait with the lead first. |
 | `coloc_inputs` | No beta/SE and no MAF+N; or case-control without case fraction | Reload with `--n` / `--n-cases` / `--n-controls`. |
 | serious `coloc_build_unchecked` | Build unknown for at least one trait; regions are matched by position only | Confirm both builds with the user, reload with `--build`, then rerun. |

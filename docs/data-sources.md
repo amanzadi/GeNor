@@ -87,7 +87,7 @@ Generated from `src/genor/sumstats/sources.toml` (also `genor sumstats sources`)
 ## eQTL Catalogue (`eqtl-catalogue`)
 
 - URL: https://www.ebi.ac.uk/eqtl/Data_access/
-- Access: Open via FTP (tabix-indexed per dataset). The old REST API is retired.
+- Access: Open via FTP (tabix-indexed per dataset; release 7, GTEx v8). The old REST API is retired. GeNor reads regions of it: genor lookup qtl, genor qtl fetch. Release 8 (GTEx v10) is parquet only.
 - Format: Tab-separated, tabix-indexed, GRCh38
 - Build: GRCh38
 - Good for: Uniformly processed QTLs from many studies.
@@ -101,3 +101,13 @@ Generated from `src/genor/sumstats/sources.toml` (also `genor sumstats sources`)
 - Build: GRCh37/GRCh38 harmonised
 - Good for: Published polygenic score weights (not summary statistics).
 - Cite: Lambert SA et al. Nat Genet 2021.
+
+## LDSC-SEG cell-type and tissue LD scores (Finucane et al. 2018) for genor ldsc cts (`ldsc-seg`)
+
+- URL: https://github.com/bulik/ldsc/wiki/Cell-type-specific-analyses
+- FTP: gs://broad-alkesgroup-public-requester-pays/LDSCORE/LDSC_SEG_ldscores/
+- Access: Requester-pays Google Cloud bucket (needs a Google Cloud account and billing; about $0.01-0.15 per GB). The old data.broadinstitute.org and public-bucket links now return 404 or point there (checked 2026-12-04). GeNor does not fetch them; the user downloads and unpacks a set and passes its .ldcts file with --cts-ref.
+- Format: Per-chromosome LDSC LD scores (<prefix><chr>.l2.ldscore.gz + .l2.M_5_50) for each cell type and its control, listed in a .ldcts file: one line per cell type, '<name> <cell-type prefix>,<control prefix>' (paths relative to the .ldcts file). Sets: Multi_tissue_gene_expr (GTEx + Franke), Multi_tissue_chromatin (Roadmap + ENTEX), GTEx_brain, Cahoy, ImmGen, Corces_ATAC.
+- Build: GRCh37, 1000G Phase 3 EUR HapMap3 SNPs (the SNPs of the baseline v1.2 LD scores)
+- Good for: Which tissues or cell types a trait's heritability is enriched in (genor ldsc cts).
+- Cite: Finucane HK, et al. Heritability enrichment of specifically expressed genes identifies disease-relevant tissues and cell types. Nat Genet 2018;50:621-629; and the source of each expression or chromatin data set.

@@ -1,6 +1,6 @@
 ---
 name: fine-mapping
-description: Statistical fine-mapping of a GWAS locus, either with Wakefield approximate Bayes factors (genor finemap abf, one causal variant, no LD needed) or with SuSiE-RSS (genor finemap susie, several causal variants, LD from the 1000 Genomes panel), to get per-variant posterior inclusion probabilities and 95% credible sets. Use when the user asks which variant in a locus is likely causal, wants credible sets, PIPs or posterior probabilities, or mentions fine-mapping, SuSiE, FINEMAP or COJO.
+description: Statistical fine-mapping of a GWAS locus, either with Wakefield approximate Bayes factors (genor finemap abf, one causal variant, no LD needed) or with SuSiE-RSS (genor finemap susie, several causal variants, LD from the 1000 Genomes panel), to get per-variant posterior inclusion probabilities and 95% credible sets. Use when the user asks which variant in a locus is likely causal, wants credible sets, PIPs or posterior probabilities, or mentions fine-mapping, SuSiE, FINEMAP, COJO, conditional analysis, independent signals or mtCOJO.
 ---
 # Fine-mapping (ABF and SuSiE-RSS)
 
@@ -14,9 +14,10 @@ GeNor fine-maps one region at a time with one of two native methods:
 | Needs | beta/SE (or P + MAF + N) | z (or beta/SE), N, rsIDs, build GRCh37, `genor setup clump-<ancestry>` |
 | Output | PPs, one credible set | PIPs, one credible set per signal with purity, LD diagnostics |
 
-Not in GeNor yet: GCTA-COJO conditional and joint analysis, FINEMAP, PolyFun, functional priors,
-in-sample LD from user genotypes (summary statistics only). `genor backend install gcta` downloads
-GCTA, but no GeNor command drives COJO yet.
+Not in GeNor yet: FINEMAP, PolyFun, functional priors, in-sample LD from user genotypes (summary
+statistics only). Conditional and joint analysis is `genor cojo run` (GCTA-COJO), and effects
+adjusted for a covariate trait are `genor cojo mt` (mtCOJO); both drive GCTA, installed with
+`genor setup cojo --yes`.
 
 ## When to use which
 
@@ -66,7 +67,17 @@ GCTA, but no GeNor command drives COJO yet.
 6. SuSiE: read the warnings and diagnostics **before** the credible sets (Reading the output).
 7. Optional sensitivity: rerun with a narrower window, and (ABF) `--p1 1e-5` or (SuSiE) a smaller
    `--L`. Stable lead variants and sets are reassuring.
-8. Hand off: candidate variants to `gene-pathway-celltype` and `open-targets-triage`; credible
+8. How many independent signals, as a cross-check (needs GCTA, `genor setup cojo --yes`, and the same
+   panel as clumping; the trait needs `effect_allele_frequency`, N and rsIDs):
+   ```bash
+   genor cojo run runs/bmi --region 12:69565626-70565626 --out runs/cojo_bmi --json
+   ```
+   MCP: `run_analysis(method="cojo.run", params={"trait": "runs/bmi", "region": "12:69565626-70565626"})`.
+   Each row of `independent_signals.tsv` is a selected variant with its joint effect `bJ`. Every run
+   carries the serious warning `cojo_small_reference`: say that the joint effects are approximate.
+   `genor cojo mt --target runs/bmi --covariate runs/mdd` gives the target's effects adjusted for
+   the covariate (`bC`); see `mendelian-randomisation` for when that is the question.
+9. Hand off: candidate variants to `gene-pathway-celltype` and `open-targets-triage`; credible
    sets of two traits to `colocalisation` (`genor coloc susie`).
 
 ## Defaults and why
@@ -83,6 +94,9 @@ GCTA, but no GeNor command drives COJO yet.
 | SuSiE prior | scaled prior variance 0.2, re-estimated per effect (`optim`), residual variance fixed at 1 | `susie_rss` defaults; fixed residual variance is what susieR recommends with out-of-sample LD. |
 | SuSiE N | median per-variant N in the region, else the trait N | susie_rss takes one n; the value and its source are in the summary. |
 | SuSiE LD panel | 1000 Genomes panel of the trait's ancestry | never another ancestry; `--panel` overrides. |
+| COJO `--p`, `--window-kb`, `--collinear` | 5e-8, 10000, 0.9 | GCTA's own defaults (`--cojo-p`, `--cojo-wind`, `--cojo-collinear`). |
+| mtCOJO `--gwas-thresh`, `--clump-r2` | 5e-8, 0.05 | GCTA's own defaults for the GSMR instruments. Raising the p threshold weakens them: ask. |
+| COJO and mtCOJO panel | the clumping panel of the trait's ancestry; mtCOJO also the EUR or EAS LD scores | Never another ancestry; binary traits stay on the log-odds scale and GeNor applies no transformation. |
 
 ABF prior sanity: the null prior is `1 - n_variants x p1`; keep `n_variants x p1` well below 1
 (under 0.5) with a smaller window or `--p1` on dense data. GeNor does not check this for you.
@@ -106,6 +120,11 @@ Citations recorded: ABF: `wakefield-abf`, `coloc`. SuSiE: `susie` (Wang 2020), `
   SuSiE credible sets at all: heterogeneous N across variants breaks SuSiE-RSS.
 - **Is N the true N?** SuSiE uses N to scale the z-scores. If N is an effective N, a total N
   including samples missing for this phenotype, or unknown, ask; never guess (`n_required`).
+- **COJO or mtCOJO**: the panel has a few hundred people, so joint effects are approximate
+  (`cojo_small_reference`, serious). Ask whether that is enough for the claim being made.
+- **mtCOJO target and covariate**: a scientific choice, the user's. Binary traits need the sample
+  prevalence (case and control counts at load) and the population prevalence; never default them.
+  `--gwas-thresh` above 5e-8 needs the user's agreement.
 - **Ask before relying on an imputation-sparse file** (e.g. HapMap3-only): the causal variant may be
   absent, and SuSiE can only pick among the variants present.
 
@@ -170,6 +189,17 @@ Reading guide:
 | serious `n_varies` | Per-variant N > 20% from the median | Likely meta-analysis; ask whether to trust SuSiE. |
 | warning `small_ld_panel` | Panel below 1,000 samples (all 1000G panels) | Reported with the sample size; LD has sampling error. |
 | info `out_of_sample_ld` | Always | Credible sets are less reliable than with in-sample LD. |
+| `cojo_needs_frequency` | No effect allele frequency in the trait | Never invent it: reload from a file that has it. |
+| `cojo_needs_beta_se`, `cojo_needs_rsid`, `cojo_no_variants` | No beta/SE, no rsIDs, or nothing usable | Reload with beta/SE or an rsID column. |
+| `no_ldscores_for_ancestry` | mtCOJO for an ancestry other than EUR or EAS | Do not substitute; tell the user mtCOJO cannot run. |
+| `mtcojo_few_instruments` | GSMR had fewer than 10 instruments; GCTA returned no adjusted effects | Check power; `--gwas-thresh` weakens instruments: ask first. |
+| `mtcojo_freq_mismatch` | More than 5% of SNPs differ in frequency from the panel | Check ancestry and effect-allele frequencies. |
+| `mtcojo_no_shared_snps`, `mtcojo_ldsc_failed`, `mtcojo_negative_h2`, `mtcojo_no_output` | GCTA stopped: no shared SNPs, LD score regression failed, or no result | Read `work/gcta.log`; the traits may be too small or not polygenic enough. |
+| serious `cojo_small_reference` | Always (COJO and mtCOJO) | Report that joint and adjusted effects are approximate. |
+| serious `mtcojo_ldsc_bxy` | A covariate's effect came from the LDSC rg, not GSMR | Treat the adjustment as weak. |
+| warning `cojo_freq_mismatch` | GCTA dropped SNPs whose frequency differs from the panel (`*.freq.badsnps`) | Check ancestry and allele coding. |
+| warning `cojo_variants_without_frequency_or_n`, `cojo_no_significant_variants`, `cojo_chromosome_no_shared_snps` | Variants left out, nothing over `--p`, or no shared SNPs on a chromosome | Report the count; do not fill values in. |
+| info `cojo_binary_trait` | Binary trait: log odds ratios passed as stored | `bJ` is on the log-odds scale. |
 | warning `finemap_no_signal` | ABF `pp_null` > 0.5 | No clear signal. |
 | warning `sdy_assumed` | ABF sdY not estimable | Ask whether the trait is standardised. |
 | info `single_causal_assumption` | ABF, always | Confirm a single signal. |
@@ -190,5 +220,6 @@ Reading guide:
 
 - `genor` (router), `sumstats-qc`, `colocalisation` (coloc ABF and coloc-SuSiE),
   `gene-pathway-celltype`, `open-targets-triage`, `interpretation-and-reporting`, `gwas-concepts`.
+- COJO and mtCOJO: [docs/methods/cojo.md](../../docs/methods/cojo.md).
 - References: [abf-method.md](references/abf-method.md),
   [susie-method.md](references/susie-method.md), [multiple-signals.md](references/multiple-signals.md).

@@ -7,6 +7,12 @@ Use the `genor` skill ("Agree the plan with the user"). Run `genor plan $ARGUMEN
 path is a raw GWAS file rather than a loaded trait directory, load it first (`sumstats-qc` skill),
 asking for ancestry, sample size or case/control counts and build as needed.
 
+The first `ask_user` question is how to work: `guided` (you ask what they want to learn and what to
+leave out, then propose only those analyses) or `automatic` (the standard analyses that can run now;
+it never downloads or installs, and still asks for facts only they have). Ask it first, then rerun
+`genor plan ... --mode guided|automatic [--want <analysis>]... [--skip <analysis>]...` (analysis names as
+in `analyses[].analysis`). Run and report only `selected` analyses.
+
 Present the plan in plain language, not as JSON:
 
 1. What GeNor knows about each trait and what is missing (`traits[].missing`).

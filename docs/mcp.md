@@ -60,10 +60,25 @@ g:Profiler functional enrichment (GO, Reactome, KEGG, HPA) with g:SCS correction
 
 Genes overlapping chr:start-end (Ensembl), for positional mapping of loci.
 
+## `lookup_gtex_eqtl`(`gene`, `dataset`?, `tissue`?)
+
+GTEx Portal: significant single-tissue eQTLs of a gene (symbol or Ensembl ID), GRCh38; dataset gtex_v10 or gtex_v8.
+
 ## `lookup_open_targets`(`kind`, `query`, `n`?, `entity`?)
 
 Open Targets Platform. kind: search (free text), target (Ensembl gene ID), disease (EFO/MONDO ID),
 variant (GRCh38 CHR_POS_REF_ALT: credible sets + L2G), coloc (studyLocusId).
+
+## `lookup_qtl`(`dataset`, `region`?, `variant`?, `gene`?, `build`?, `n`?)
+
+eQTL Catalogue associations in a region (chr:start-end, at most 1 Mb) or at one variant (rsID or chr:pos),
+optionally for one gene. build (GRCh37|GRCh38) is that of the coordinates given: ask the user, never guess.
+Returns the n smallest p, in GRCh38.
+
+## `lookup_qtl_datasets`(`study`?, `tissue`?, `method`?, `refresh`?)
+
+eQTL Catalogue datasets readable by region (first 100): study, tissue or cell type, condition,
+quantification method (ge = gene expression), sample size and file URL. Filters are text matches.
 
 ## `lookup_string`(`genes`, `required_score`?)
 
@@ -73,11 +88,13 @@ STRING v12 interactions among genes and PPI enrichment p-value.
 
 Ensembl VEP: most severe consequence and genes for up to 200 rsIDs.
 
-## `plan`(`paths`)
+## `plan`(`paths`, `mode`?, `want`?, `skip`?)
 
 Plan before running anything: for loaded trait directories (and optionally earlier run
 directories) what each analysis needs, what is blocked and the exact fix, MR exposure/outcome
-options, and the questions to ask the user. Runs nothing and downloads nothing.
+options, and the questions to ask the user. Runs nothing and downloads nothing. The first question
+is how to work: pass mode "guided" or "automatic" (never downloads or installs) once the user
+answers, and want / skip (analysis names such as "ldsc.h2") to choose what runs.
 
 ## `read_run`(`run_dir`)
 
@@ -101,14 +118,14 @@ out must be inside the workspace.
 ## `run_analysis`(`method`, `params`, `wait_seconds`?)
 
 Run an analysis as a background job. method is one of:
-sumstats.load, sumstats.liftover, meta, ldsc.h2, ldsc.rg, clump, mr, pleio, finemap.abf, coloc.abf, finemap.susie, coloc.susie, magma.gene, magma.sets, genes.
+sumstats.load, sumstats.liftover, meta, ldsc.h2, ldsc.rg, ldsc.partitioned, ldsc.cts, clump, cojo.run, cojo.mt, gsem.ldsc, gsem.model, mr, pleio, finemap.abf, coloc.abf, finemap.susie, coloc.susie, magma.gene, magma.sets, genes, genes.map, qtl.fetch.
 params use the CLI option names with underscores (see list_methods). Returns the result if done within
 wait_seconds, else a job_id to poll.
 
 ## `setup`(`components`?, `confirmed_by_user`?, `wait_seconds`?)
 
-Choose what to install: ldsc, ldsc-eas, liftover, clump-eur, clump-eas, clump-afr, clump-amr,
-clump-sas, genes, pleio, magma. No components:
+Choose what to install: ldsc, ldsc-eas, ldsc-afr, ldsc-amr, ldsc-sas, ldsc-partitioned, ldsc-cts, liftover, clump-eur, clump-eas, clump-afr, clump-amr,
+clump-sas, cojo, genes, pleio, r (GeNor's private R with GenomicSEM, for gsem.*), magma. No components:
 every component with its licences, download and disk sizes; show these to the user and ask which
 they want. With components: the de-duplicated total for that choice. Installs only with
 confirmed_by_user=true, after the user has agreed to the licences and the size.
@@ -132,7 +149,13 @@ GeNor never downloads GWAS itself; the user downloads and gives a local path.
 | `meta` | `genor meta run` | traits[list of trait dirs], scheme (ivw|samplesize), name, out |
 | `ldsc.h2` | `genor ldsc h2` | trait, pop_prev, intercept, ref, w, out |
 | `ldsc.rg` | `genor ldsc rg` | trait1, trait2, pop_prev1, pop_prev2, ref, w, out |
+| `ldsc.partitioned` | `genor ldsc partitioned` | trait, pop_prev, out (EUR; baselineLD v2.2) |
+| `ldsc.cts` | `genor ldsc cts` | trait, cts_ref (.ldcts file), out (EUR; baseline v1.2) |
 | `clump` | `genor clump run` | trait, mode (plink|distance), preset (loci|mr), p1, r2, kb, panel, out |
+| `cojo.run` | `genor cojo run` | trait, p (5e-8), window_kb (10000), collinear (0.9), panel, region (chr:start-end), out |
+| `cojo.mt` | `genor cojo mt` | target (trait dir), covariate[list of trait dirs], gwas_thresh (5e-8), clump_r2 (0.05), panel, out |
+| `gsem.ldsc` | `genor gsem ldsc` | traits[list of 2+ trait dirs, one ancestry: EUR or EAS], out; needs the r component (genor setup r) |
+| `gsem.model` | `genor gsem model` | ldsc_run (gsem.ldsc run dir), common_factor (bool) or model (lavaan syntax file naming the traits), estimation (DWLS|ML, default DWLS), out |
 | `mr` | `genor mr run` | exposure, outcome, p_threshold, clump_mode (plink|distance), panel, clump_r2, clump_kb, instruments, exclude_mhc, overlap (none|partial|substantial|unknown), nboot, seed, out |
 | `pleio` | `genor pleio run` | trait1, trait2, stat (condfdr|conjfdr), fdr, randprune_n, seed, keep_mhc, prepare_only, ref_mat, template, out |
 | `finemap.abf` | `genor finemap abf` | trait, region (chr:start-end) or lead, window_kb, p1, level, out |
@@ -142,3 +165,5 @@ GeNor never downloads GWAS itself; the user downloads and gives a local path.
 | `magma.gene` | `genor magma gene` | trait, gene_loc, ref_bfile, up_kb, down_kb, out |
 | `magma.sets` | `genor magma sets` | genes_raw, set_annot or covar, out |
 | `genes` | `genor genes run` | loci (clump run dir) or gene[list of symbols] or genes_file, build, top, window_kb, required_score, sources (comma-separated), background (file), out |
+| `genes.map` | `genor genes map` | loci (clump run dir), finemap[list of finemap run dirs], qtl_dataset[list of eQTL Catalogue dataset IDs], build, top, window_kb, qtl_p (1e-5), out; queries online services |
+| `qtl.fetch` | `genor qtl fetch` | dataset (eQTL Catalogue ID), gene, region (chr:start-end, <= 1 Mb), build (of the region), ancestry (ask the user), out; writes a trait directory (GRCh38) |

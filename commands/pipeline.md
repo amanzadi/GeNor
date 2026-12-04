@@ -11,7 +11,8 @@ The user decides what is analysed and what goes in the report; stop at every **S
    mapping, the trait type or which file is which trait is unclear, ask.
 3. **STOP: plan.** `genor plan <trait dirs> --json`. Tell the user in plain words what can run
    now, what needs a download (with size) or a tool, what is blocked and why, and what each
-   analysis adds to the report. Ask the plan's `ask_user` questions: what they want to learn,
+   analysis adds to the report. Ask the plan's `ask_user` questions, the first being guided or automatic
+   (rerun with `--mode`, `--want`, `--skip`; automatic never downloads): what they want to learn,
    which analyses, and for MR the exposure, outcome, direction(s) and sample overlap. Install
    (`genor setup`) only the components they agree to.
 4. Run only the chosen analyses, in the plan's order: LDSC h2 and rg (`heritability-rg`), then

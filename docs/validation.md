@@ -12,8 +12,11 @@ tool on fixed inputs. Reference values are stored in `tests/golden/` and regener
 | coloc ABF, finemap ABF | coloc 5.2.3 | 300-SNP simulated region | 1e-6 relative | same |
 | SuSiE-RSS, its diagnostics, coloc-SuSiE | susieR 0.14.2, coloc 5.2.3 | 300-variant simulated region, 7 fits | see below | `tests/test_susie_golden.py` |
 | LD sign convention for SuSiE | dosages exported from the 1000G EUR panel | chr22 region | 1e-12 | `tests/test_susie_ld.py` (slow; set `GENOR_TEST_HOME` to a GeNor home with `clump-eur` installed, else skipped) |
+| COJO and mtCOJO drivers | none (GCTA is run, not reimplemented); fake `gcta64` for GeNor's part | files written, calls made, parsing, refusals | n/a | `tests/test_cojo.py` (the slow test runs the real binary with `GENOR_TEST_HOME` set to a home with `gcta` and `clump-eur`) |
+| Genomic SEM drivers | GenomicSEM 0.0.5 @ da95d43 is run, not reimplemented; fake `Rscript` and micromamba for GeNor's part | job files, alignment, parsing, refusals, installer | n/a | `tests/test_gsem.py`; `tests/test_gsem_slow.py` (slow; `GENOR_TEST_HOME` with `r` and `ldsc`) compares with `genor ldsc rg`: rg within 0.03, h2 within 6% |
 | Meta-analysis fixed/random, Q, I², τ² | R meta 9.0.0 (`metagen`, DL) | 3 studies × 60 variants | 1e-8 relative | same |
 | LDSC h2, rg, SEs, intercepts | original `ldsc.py` (CBIIT/ldsc ldsc313 @ 128f996) | munged example traits | 1e-6 relative | `tests/test_ldsc_golden.py` (slow) |
+| S-LDSC partitioned h2 (baselineLD v2.2, `--overlap-annot --frqfile-chr --print-coefficients`), LDSC-SEG `--h2-cts` | same | munged example BMI trait; a constructed `.ldcts` | see below | `tests/test_ldsc_partitioned_golden.py` (slow; needs the S-LDSC data installed, else skipped) |
 | condFDR via pleioFDR port | pleioFDR port on original demo MAT files | chr21 demo, alleles re-encoded | identical tables | `scripts/golden/pleio_roundtrip.py` |
 
 Regenerating:
@@ -21,9 +24,33 @@ Regenerating:
 ```bash
 Rscript scripts/golden/make_golden.R                 # needs TwoSampleMR, coloc, meta, jsonlite
 Rscript scripts/golden/make_susie_golden.R           # needs susieR 0.14.2, coloc 5.2.3, jsonlite
-python scripts/golden/ldsc_reference.py <ldsc checkout> <refdata dir>
+python scripts/golden/ldsc_reference.py <ldsc checkout> <refdata dir>   # in a folder with bmi.sumstats, mdd.sumstats
 python scripts/golden/pleio_roundtrip.py             # in a folder with the pleioFDR demo + template
 ```
+
+## Partitioned h2 and LDSC-SEG
+
+Reference: CBIIT/ldsc `ldsc313` at 128f996 under Python 3.11 with numpy 1.26.4, pandas 2.2.3 and
+scipy 1.17.1 (pandas 3 cannot read the `.annot.gz` files through that version's parser), run on
+`tests/golden/ldsc_bmi.sumstats.gz` with the Zenodo 10515792 baselineLD v2.2, 1000G frequency,
+baseline v1.2 and weight files. `ldsc313`'s `--h2-cts` fails under every pandas version
+(`.loc[:,1:]` on string column labels); the generator replaces that one expression with
+`.iloc[:,1:]`, which is what `bulik/ldsc`'s `.ix[:,1:]` did. No cell-type LD score set is
+publicly downloadable without an account (see `genor sumstats sources ldsc-seg`), so the `.ldcts` is
+constructed: two baselineLD v2.2 annotations absent from baseline v1.2 (`Human_Enhancer_Villar`,
+`Human_Promoter_Villar`) as "cell types" and a third (`GERP.RSsup4`) as their control, with their
+`M_5_50`; the test rebuilds the same files.
+
+| Quantity | Tolerance asserted | Measured |
+|---|---|---|
+| Total h2, SE, intercept, intercept SE | 1e-6 relative | 3e-14 |
+| Prop._SNPs, Prop._h2, Enrichment, their SEs, Enrichment_p (97 categories) | 1e-6 relative | 2e-12 |
+| Coefficient, its SE and z-score | 1e-6 relative | 1.3e-11 |
+| Prop._h2 SE and Enrichment SE of `base` | 1e-7 absolute | 1.4e-8 vs 8.2e-9 |
+| `--h2-cts` coefficient, SE, one-sided p | 1e-6 relative | 9e-13 |
+
+`base` contains every SNP, so its share of h2 is 1 and the SE of that share is 0 in theory; both
+programs return the square root of rounding error (about 1e-8), which agrees only in magnitude.
 
 ## SuSiE-RSS and coloc-SuSiE
 
@@ -70,6 +97,27 @@ equal the simulated ones (max difference 9e-16), both causal variants are in the
 and susieR on the same z and R gives the same sets with PIPs within 2e-9; `genor coloc susie` with
 a second trait sharing one causal variant gives PP.H4 = 0.835 for the shared pair, matching
 `coloc.susie` to all printed digits.
+
+## Genomic SEM
+
+GenomicSEM is run in GeNor's private R, not reimplemented. On the example BMI and MDD traits (MDD
+population prevalence 0.15) and a third EUR trait built from both (z = 0.5 z_BMI + 0.4 z_MDD + noise,
+N = 250,000), measured on macOS arm64 against `genor ldsc rg` on the same pairs:
+
+| Quantity | GenomicSEM | `genor ldsc rg` |
+|---|---|---|
+| rg BMI-MDD | 0.137 (0.030) | 0.142 (0.032); truth 0.15 |
+| rg BMI-third | 0.943 (0.048) | 0.955 (0.017) |
+| rg MDD-third | 0.196 (0.041) | 0.196 (0.042) |
+| h2 BMI (observed) | 0.198 (0.011) | 0.205 |
+| h2 MDD (liability) | 0.0915 (0.0045) | 0.0915 |
+| h2 third | 0.0682 (0.0042) | 0.0682 |
+
+GenomicSEM's ldsc has no two-step intercept estimation, takes the weights in one pass and drops SNPs
+with χ² > max(0.001 × max N, 80) (12 BMI SNPs here), so its h2 is closer to the per-trait h2 of
+`genor ldsc rg` than to `genor ldsc h2` (BMI 0.226 there, with the two-step estimator), and its SEs
+differ. The slow test asserts rg within 0.03 and h2 within 6% of `genor ldsc rg`. `gsem ldsc` took
+14 s and `gsem model --common-factor` 1.4 s.
 
 ## End-to-end check on simulated data
 

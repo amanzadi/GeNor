@@ -3,10 +3,11 @@
 # mode:
 #   download   GeNor downloads a pinned binary on request (redistributable)
 #   python     an importable Python package (module = ...)
+#   conda      GeNor's private R environment, built by micromamba from a lock file (the r entry)
 #   user       the user installs it (licence forbids redistribution) and registers it:
 #              genor backend add <name> <path>
 #
-# Platform entries: url, sha256, member, and for the tools genor setup offers, size (download bytes)
+# Platform entries: url, sha256, member (none: the download is the executable), and for the tools genor setup offers, size (download bytes)
 # and disk (unpacked bytes), both measured by the maintainers.
 # Platform keys: linux-x86_64, linux-x86_64-avx2, darwin-arm64, darwin-x86_64
 
@@ -57,10 +58,14 @@ provides = ["cojo"]
 citation = "gcta-cojo"
 [gcta.platforms.linux-x86_64]
 url = "https://yanglab.westlake.edu.cn/software/gcta/bin/gcta-1.95.4-linux-x86_64.zip"
+size = 99154051
+disk = 100334563
 sha256 = "336f7cf98a3b588d52ba6ae670a54341e7005645242f0531e97a3deff02eec33"
 member = "gcta-1.95.4-linux-x86_64/gcta64"
 [gcta.platforms.darwin-arm64]
 url = "https://yanglab.westlake.edu.cn/software/gcta/bin/gcta-1.95.4-macOS-arm64.zip"
+size = 4373073
+disk = 9934840
 sha256 = "d1279b77ad809f3074838b93917fd117d94944fea53f7848c01a09217594a3c8"
 member = "auto:gcta64"
 
@@ -112,3 +117,50 @@ provides = ["pleio.condfdr", "pleio.conjfdr"]
 citation = "pleiofdr"
 requirement = "pleiofdr @ git+https://github.com/espenhgn/pleiofdr@45e03b9c98c48ce9ef1496c4173a5581b23a853d"
 install = "Needs Python >= 3.13. Run GeNor with the port added: uvx --python 3.13 --with 'pleiofdr @ git+https://github.com/espenhgn/pleiofdr@45e03b9c98c48ce9ef1496c4173a5581b23a853d' genor ...  (or: uv tool install genor --python 3.13 --with '<same spec>')"
+
+[micromamba]
+description = "micromamba: builds GeNor's private R environment (genor setup r) from locked conda-forge packages"
+version = "2.10.0"
+mode = "download"
+licence = "BSD-3-Clause"
+redistributable = true
+executable = "micromamba"
+version_args = ["--version"]
+provides = []
+citation = "genor"
+[micromamba.platforms.linux-x86_64]
+url = "https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64"
+size = 19028608
+disk = 19028608
+sha256 = "701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd"
+[micromamba.platforms.darwin-arm64]
+url = "https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-osx-arm64"
+size = 15635200
+disk = 15635200
+sha256 = "c547639f5caf742236641c362746abb4a3505774753ecd08fe341643670c4c01"
+
+# GeNor's own R (mode conda): micromamba builds it in <data dir>/r/env from the platform's lock file
+# (r_env/*.lock, made by scripts/make_r_lock.py), then installs GenomicSEM from the pinned GitHub commit.
+# size: the lock's packages plus the GenomicSEM tarball; disk: the finished environment. R cannot run from a
+# path with spaces, so on macOS (Application Support) it goes to ~/Library/Caches/genor/r (backends.r_paths).
+[r]
+description = "GeNor's private R (conda-forge, locked) with GenomicSEM, for genor gsem"
+version = "R 4.5.3, lavaan 0.6-21, GenomicSEM 0.0.5 @ da95d43"
+mode = "conda"
+licence = "R: GPL-2 | GPL-3; GenomicSEM: GPL-3; conda-forge packages: each under its own licence"
+redistributable = true
+executable = "Rscript"
+provides = ["gsem.ldsc", "gsem.model"]
+citation = "genomic-sem"
+install = "genor setup r --yes   (downloads micromamba and a locked R environment into GeNor's own directories)"
+genomicsem_commit = "da95d431a4709693d07eae55e172ade55526948b"
+genomicsem_url = "https://github.com/GenomicSEM/GenomicSEM/archive/da95d431a4709693d07eae55e172ade55526948b.tar.gz"
+genomicsem_sha256 = "cf5f1a7f2ba2fd74a586734fe2138c9f3d88d5a4a73319bb20b736501dbdcaaa"
+[r.platforms.darwin-arm64]
+lock = "osx-arm64.lock"
+size = 278906196
+disk = 1076174848
+[r.platforms.linux-x86_64]
+lock = "linux-64.lock"
+size = 315500385
+disk = 1158533120  # measured from a cross-platform create on macOS (micromamba --platform linux-64)
