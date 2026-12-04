@@ -23,7 +23,7 @@ on this platform:
   1e-5 relative (V; 4e-7).
 - credible-set membership, order and size: exact; purity: 1e-12.
 - estimate_s_rss (lambda): 1e-7 relative; kriging z, expected z, conditional variance:
-  1e-9; logLR: 1e-5 (mixture weights by a port of mix-SQP's outline, objective equal to
+  1e-7 (they inherit lambda's Brent tolerance; 8e-9 measured on Linux); logLR: 1e-5 (mixture weights by a port of mix-SQP's outline, objective equal to
   mixsqp's to 1e-14); flagged variants: exact.
 - coloc-SuSiE PP.H0-H4: 1e-8 (measured 2e-12); SNP.PP.H4: 1e-7 (8e-9, from lbf_variable);
   lead variants exact.
@@ -32,6 +32,7 @@ on this platform:
 import gzip
 import json
 import math
+import sys
 
 import numpy as np
 import pytest
@@ -107,9 +108,15 @@ def test_fixture_shape(gold):
 
 def test_brent_port():
     # values printed by R 4.6.2: optimize(f, c(lo, hi), tol = sqrt(.Machine$double.eps))$minimum
-    assert S.brent_fmin(lambda x: math.sin(3 * x) + (x - 0.2) ** 2, -30, 15) == -0.38907167077228189
-    assert S.brent_fmin(lambda x: abs(x - 1 / 3) + 0.1 * x * x, 0, 1) == 0.33333333135388532
-    assert S.brent_fmin(lambda x: math.exp(x) - 5 * x, -30, 15) == 1.6094378917174863
+    # Bit-identical where the reference was produced (macOS); libm's sin/exp differ in the last
+    # bit on Linux, which moves the minimum within Brent's own tolerance (1.5e-8).
+    tol = 0 if sys.platform == "darwin" else 1e-8
+    for f, lo, hi, ref in [
+        (lambda x: math.sin(3 * x) + (x - 0.2) ** 2, -30, 15, -0.38907167077228189),
+        (lambda x: abs(x - 1 / 3) + 0.1 * x * x, 0, 1, 0.33333333135388532),
+        (lambda x: math.exp(x) - 5 * x, -30, 15, 1.6094378917174863),
+    ]:
+        assert S.brent_fmin(f, lo, hi) == pytest.approx(ref, abs=tol)
 
 
 @pytest.mark.parametrize("zkey,lam,kr", [("z1", "lambda_default", "kriging_default"),
@@ -122,7 +129,7 @@ def test_diagnostics(gold, zkey, lam, kr):
     k = S.kriging_rss(z, R, e["n"])
     ref = e[kr]
     for q in ("z", "condmean", "condvar", "z_std_diff"):
-        np.testing.assert_allclose(k[q], ref[q], atol=1e-9, err_msg=q)
+        np.testing.assert_allclose(k[q], ref[q], atol=1e-7, err_msg=q)
     np.testing.assert_allclose(k["logLR"], ref["logLR"], atol=1e-5)
     rflag = (np.array(ref["logLR"]) > 2) & (np.abs(ref["z"]) > 2)
     assert (k["flagged"].to_numpy() == rflag).all()

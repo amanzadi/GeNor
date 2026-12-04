@@ -432,7 +432,7 @@ def _mix_weights(llik: np.ndarray) -> np.ndarray:
     susieR uses mixsqp; this is the same algorithm in outline (Kim et al. 2020): minimise
     f(x) = -mean(log(L x)) + sum(x) over x >= 0 by sequential quadratic programming, each
     QP solved as a non-negative least-squares problem, with a backtracking line search."""
-    from scipy.linalg import cho_factor, solve_triangular
+    from scipy.linalg import cholesky, solve_triangular
     from scipy.optimize import nnls
 
     Lm = np.exp(llik)
@@ -450,7 +450,7 @@ def _mix_weights(llik: np.ndarray) -> np.ndarray:
         H = A.T @ A / len(u)
         H[np.diag_indices(k)] += 1e-10 * max(np.trace(H) / k, 1e-300)  # near-collinear grid columns
         c = g - H @ x  # QP: min 1/2 y'Hy + c'y, y >= 0
-        C, _ = cho_factor(H, lower=False)
+        C = cholesky(H, lower=False)  # not cho_factor: it leaves garbage below the diagonal
         b = -solve_triangular(C, c, trans="T", lower=False)
         y, _ = nnls(C, b, maxiter=50 * k)
         dvec = y - x
