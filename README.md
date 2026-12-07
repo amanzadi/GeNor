@@ -10,10 +10,11 @@
   <img src="https://img.shields.io/badge/status-alpha-orange" alt="Status: alpha">
   <a href="https://amanzadi.github.io/GeNor/"><img src="https://img.shields.io/badge/docs-amanzadi.github.io%2FGeNor-0f766e" alt="Documentation"></a>
   <a href="docs/mcp.md"><img src="https://img.shields.io/badge/MCP-server-8A2BE2" alt="MCP server"></a>
+  <a href="https://m8ven.ai/mcp/amanzadi-genor-kkydep?s=readme"><img src="https://m8ven.ai/badge/mcp/amanzadi-genor-kkydep?v=cbfa6d62b01eff14f2a2e859d50823f6" alt="M8ven Score"></a>
   <a href="https://docs.astral.sh/uv/"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json" alt="uv"></a>
   <a href="https://docs.astral.sh/ruff/"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json" alt="Ruff"></a>
 </p>
-[![M8ven Score](https://m8ven.ai/badge/mcp/amanzadi-genor-kkydep?v=cbfa6d62b01eff14f2a2e859d50823f6)](https://m8ven.ai/mcp/amanzadi-genor-kkydep?s=readme)
+
 # GeNor
 
 **Post-GWAS analysis from summary statistics, built for AI agents.**
