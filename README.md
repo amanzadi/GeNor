@@ -13,7 +13,7 @@
   <a href="https://docs.astral.sh/uv/"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json" alt="uv"></a>
   <a href="https://docs.astral.sh/ruff/"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json" alt="Ruff"></a>
 </p>
-
+[![M8ven Score](https://m8ven.ai/badge/mcp/amanzadi-genor-kkydep?v=cbfa6d62b01eff14f2a2e859d50823f6)](https://m8ven.ai/mcp/amanzadi-genor-kkydep?s=readme)
 # GeNor
 
 **Post-GWAS analysis from summary statistics, built for AI agents.**
